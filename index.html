@@ -298,7 +298,10 @@
   .rem-row input[data-time], .rem-row select{font:500 15px var(--mono); height:44px; padding:0 8px; border-radius:10px;
     border:1px solid var(--axis); background:var(--page); color:var(--ink);}
   .rem-row select{font-family:'Geist', sans-serif;}
-  .rem-row input[data-time]{width:104px; text-align:center;}
+  .rem-row input[data-time]{width:80px; text-align:center;}
+  .rem-done{flex:none; width:44px; min-height:44px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:2px; font-size:11px; color:var(--ink-2); cursor:pointer;}
+  .rem-done input{width:22px; height:22px; margin:0; accent-color:var(--series-1); cursor:pointer;}
   .rem-row.off .rem-text, .rem-row.off input[data-time], .rem-row.off select{opacity:0.45;}
   .switch{appearance:none; -webkit-appearance:none; flex:none; width:46px; height:28px; border-radius:14px; margin:0; cursor:pointer;
     background:var(--axis); position:relative; transition:background .15s;}
@@ -639,7 +642,7 @@
 <div id="remModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="remTitle">
   <div class="modal-card">
     <h3 id="remTitle">Reminders</h3>
-    <div class="modal-hint">Notifications on your phone at fixed times, whether or not the app is open.</div>
+    <div class="modal-hint">Notifications on your phone at fixed times, whether or not the app is open. Already done? Tick the box on the right to skip the next one.</div>
     <div class="rem-status">
       <span id="remState">Checking…</span>
       <button type="button" id="remEnable" class="btn primary" style="display:none">Turn on for this phone</button>
@@ -719,7 +722,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
 <script>
-const BUILD_ID = "1797278826";
+const BUILD_ID = "1797448109";
 const SHEET_ID = "15tQF2ZVb1jxMr_FAgMA4_Id8-zP5SJJWeOCNoOztJ_M";
 const PROXY_BASE_URL = "https://api.sheetpulse.org";
 const SNAPSHOT_KEY = 'mt_snapshot';
@@ -1781,6 +1784,23 @@ async function showRemState(){
   fx('remEnable').style.display = pushSupported && !on && Notification.permission !== 'denied' ? '' : 'none';
   fx('remTest').style.display = on ? '' : 'none';
 }
+// The next time a reminder will fire (its saved time and weekday, phone's clock). Once that time passes the
+// date moves on, so a "Done" tick for it no longer shows: it applies to one reminder only.
+function remNextDue(it, now = new Date()){
+  const [h, m] = it.time.split(':').map(Number);
+  const d = new Date(now); d.setHours(h, m, 0, 0);
+  while(d <= now || (it.day != null && d.getDay() !== it.day)) d.setDate(d.getDate() + 1);
+  return d;
+}
+function remDoneBox(it, title){
+  if(!remConfig.taken) return '';   // older proxy without per-reminder flags
+  const due = remNextDue(it), date = toIsoDate(due), keys = it.meds || [it.kind];
+  const days = Math.round((new Date(due).setHours(0,0,0,0) - new Date().setHours(0,0,0,0)) / 864e5);
+  const when = days === 0 ? 'today' : days === 1 ? 'tmrw' : DAYS[due.getDay()].slice(0, 3);
+  const done = keys.every(k => remConfig.taken[date]?.[k]);
+  return `<label class="rem-done" title="Already done: skip the ${fmtDM(due)} reminder">` +
+    `<input type="checkbox" data-done="${date}" aria-label="${esc(title)} already done, skip the ${when} reminder"${done ? ' checked' : ''}>${when}</label>`;
+}
 function renderRemRows(){
   fx('remRows').innerHTML = remConfig.settings.items.map(it => {
     const [title, sub] = REM_LABELS[it.id] || [it.id, ''];
@@ -1788,7 +1808,8 @@ function renderRemRows(){
     return `<div class="rem-row${it.enabled ? '' : ' off'}" data-id="${esc(it.id)}">` +
       `<input type="checkbox" class="switch" data-on aria-label="${esc(title)} reminder"${it.enabled ? ' checked' : ''}>` +
       `<span class="rem-text"><b>${esc(title)}</b><span>${esc(sub)}</span></span>${day}` +
-      `<input type="text" data-time inputmode="numeric" maxlength="5" placeholder="HH:MM" value="${esc(it.time)}" aria-label="${esc(title)} time (24-hour)"></div>`;
+      `<input type="text" data-time inputmode="numeric" maxlength="5" placeholder="HH:MM" value="${esc(it.time)}" aria-label="${esc(title)} time (24-hour)">` +
+      remDoneBox(it, title) + `</div>`;
   }).join('');
 }
 async function openReminders(){
@@ -1809,7 +1830,22 @@ fx('remCancel').addEventListener('click', () => fx('remModal').classList.remove(
 fx('remModal').addEventListener('click', e => { if(e.target === fx('remModal')) fx('remModal').classList.remove('open'); });
 fx('remRows').addEventListener('change', e => {
   if(e.target.matches('[data-on]')) e.target.closest('.rem-row').classList.toggle('off', !e.target.checked);
+  if(e.target.matches('[data-done]')) setRemDone(e.target);
 });
+// "Done" tick: saved at once (not with Save). Sends only this reminder's flags for the date it next fires.
+async function setRemDone(box){
+  const it = remConfig.settings.items.find(x => x.id === box.closest('.rem-row').dataset.id);
+  const date = box.dataset.done, body = {sheetId: SHEET_ID, date};
+  (it.meds || [it.kind]).forEach(k => body[k] = box.checked);
+  fx('remError').textContent = '';
+  try{
+    await labPost('/medtracker/reminders/taken', body);
+    remConfig.taken[date] = Object.assign({}, remConfig.taken[date], body);
+  } catch(err){
+    box.checked = !box.checked;
+    fx('remError').textContent = 'Could not save: ' + err.message;
+  }
+}
 // Phone number keypads have no ":", so the colon is added from the digits: 720 -> 7:20, 0720 -> 07:20.
 fx('remRows').addEventListener('input', e => {
   if(!e.target.matches('[data-time]')) return;
