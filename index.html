@@ -53,6 +53,9 @@
   }
 
   *{box-sizing:border-box;}
+  html{scrollbar-gutter:stable;}
+  body:has([role=dialog].open){overflow:hidden;}   /* the page stays put behind a dialog */
+  [role=dialog] > *:focus{outline:none;}
   body{margin:0; background:var(--page); color:var(--ink);
     font-family:'Geist', system-ui, -apple-system, "Segoe UI", sans-serif; font-size:15px; line-height:1.45;
     -webkit-tap-highlight-color:transparent;}
@@ -109,7 +112,8 @@
   .sugar-latest .big{display:flex; align-items:baseline; gap:12px;}
   .sugar-latest .big b{font:700 76px/1 var(--mono); letter-spacing:-0.03em;}
   .sugar-latest .big .up, .sugar-latest .big .down{font-size:17px;}
-  .scale{position:relative; height:150px;}
+  .scale{position:relative; height:108px;}
+  .scale:has(.below2){height:150px;}
   .scale-track{position:absolute; left:0; right:0; top:48px; height:8px; border-radius:4px; background:var(--soft);}
   .scale-band{position:absolute; top:48px; height:8px; border-radius:4px; background:var(--accent-soft); box-shadow:inset 0 0 0 1px var(--accent-line);}
   .scale-tick{position:absolute; top:42px; width:4px; height:20px; border-radius:2px; background:var(--ink-2); transform:translateX(-50%);}
@@ -143,6 +147,7 @@
   section.card h2{font-size:16px; font-weight:600; margin:0 0 2px;}
   .card-sub{font-size:13px; color:var(--ink-2); margin-bottom:10px;}
   .card-head{display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap;}
+  .card-head > div:first-child{flex:1 1 150px;}
   /* Segmented control */
   .ranges{display:inline-flex; gap:4px; padding:4px; background:var(--soft); border-radius:12px;}
   .ranges button{font:inherit; font-size:13px; font-weight:600; min-width:48px; height:36px; padding:0 12px; border-radius:9px; cursor:pointer;
@@ -242,7 +247,7 @@
   .lab-val small{font:500 12px 'Geist', sans-serif; color:var(--ink-2);}
   .lab-sub{font-size:12px; color:var(--ink-2);}
   .spark{flex:0 0 auto;}
-  .chip{display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius:10px; white-space:nowrap;}
+  .chip{display:inline-block; font-family:'Geist', sans-serif; font-size:12px; font-weight:600; padding:2px 8px; border-radius:10px; white-space:nowrap;}
   .chip.ok{color:var(--good-text); background:var(--accent-soft);}
   .chip.high, .chip.low{color:var(--bad-text); background:var(--warn-soft);}
   .lab-table td.st-high, .lab-table td.st-low{color:var(--bad-text); font-weight:600;}
@@ -374,7 +379,7 @@
     <p>Sign in with your Google account to continue.</p>
     <div id="googleSignInBtn"></div>
     <button id="webauthnLoginBtn" type="button">Unlock with Face ID / Fingerprint</button>
-    <div id="lockError"></div>
+    <div id="lockError" role="alert"></div>
   </div>
 </div>
 
@@ -536,6 +541,7 @@
     errEl.textContent = '';
     document.body.classList.add('mt-unlocked');
     mtSetAccountLine(payload);
+    loadSnapshot();
     refresh();
   }
 
@@ -632,7 +638,7 @@
     <div class="card-head">
       <div>
         <h2>Lab results</h2>
-        <div class="card-sub">Latest result, change since the previous test, and the normal range or target from the lab report</div>
+        <div class="card-sub">Latest result, change since the previous test, and the normal range or target from the lab report · double-click a test for its graph</div>
       </div>
       <div class="lab-actions">
         <div class="ranges" id="labFilter" role="group" aria-label="Show">
@@ -665,7 +671,7 @@
       <button type="button" id="remTest" class="btn" style="display:none">Send test</button>
     </div>
     <div id="remRows"></div>
-    <div id="remError" class="modal-error"></div>
+    <div id="remError" class="modal-error" role="alert"></div>
     <div class="f-actions">
       <button type="button" class="primary" id="remCancel">Done</button>
     </div>
@@ -684,7 +690,7 @@
       <div class="modal-hint">Adds a checkbox column for it to the sheet, just before the weekly injection.</div>
       <button type="submit" class="btn primary">Add medicine</button>
     </form>
-    <div id="medError" class="modal-error"></div>
+    <div id="medError" class="modal-error" role="alert"></div>
     <div class="f-actions"><button type="button" class="primary" id="medClose">Done</button></div>
   </div>
 </div>
@@ -708,7 +714,7 @@
       </ol>
     </div>
     <div id="labBusy" class="modal-hint" style="display:none"></div>
-    <div id="labError" class="modal-error"></div>
+    <div id="labError" class="modal-error" role="alert"></div>
     <div class="f-actions">
       <button type="button" id="labCancel">Cancel</button>
       <button type="submit" class="primary" id="labSave">Save</button>
@@ -739,7 +745,7 @@
     <div class="f-checks" id="fChecks" role="group" aria-label="Medicines taken"></div>
     <div class="f-row"><label for="fInjection" id="injectionLabel">Weekly injection (mg)</label><input type="number" id="fInjection" step="0.05" min="0" inputmode="decimal"></div>
     <div class="f-row"><label for="fFasting">Fasting Sugar</label><input type="number" id="fFasting" step="1" min="0" inputmode="numeric"></div>
-    <div id="entryError"></div>
+    <div id="entryError" role="alert"></div>
     <div class="f-actions">
       <button type="button" id="entryCancel">Cancel</button>
       <button type="submit" class="primary" id="entrySave">Save</button>
@@ -750,7 +756,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
 <script>
-const BUILD_ID = "1798061869";
+const BUILD_ID = "1798063296";
 const SHEET_ID = "15tQF2ZVb1jxMr_FAgMA4_Id8-zP5SJJWeOCNoOztJ_M";
 const PROXY_BASE_URL = "https://api.sheetpulse.org";
 const SNAPSHOT_KEY = 'mt_snapshot';
@@ -818,8 +824,8 @@ function fetchViaProxy(url){
 
 // One tab per year (2026, 2027, ...), found automatically so a new year needs no code change.
 async function loadAllTabs(){
-  // If the list can't be read, the refresh fails and what's on screen stays: guessing the tabs would drop
-  // the Medicines tab and swap in the built-in list.
+  // If the list can't be read, the refresh fails and what's on screen stays: guessing the tabs would
+  // drop the Medicines tab, and with it every medicine.
   const list = await (await fetchViaProxy(proxyListUrl())).json();
   const titles = (list.tabs || []).map(t => t.title);
   let years = titles.filter(t => /^\d{4}$/.test(t)).sort();
@@ -827,14 +833,11 @@ async function loadAllTabs(){
   const hasMeds = titles.includes(MEDS_TAB), labTabs = titles.filter(isLabTab);
   if(!years.length) years = [String(new Date().getFullYear())];
   const tabs = {};
-  for(const y of years){
-    tabs[y] = await (await fetchViaProxy(proxyUrl(y))).text();
-  }
+  const load = (names, url) => Promise.all(names.map(async t => { tabs[t] = await (await fetchViaProxy(url(t))).text(); }));
+  await load(years.concat(hasMeds ? MEDS_TAB : [], labTabs), proxyUrl);
   // Lab results: one tab per report named YYMMDD (e.g. 260903), in the separate "Lab results" sheet next
   // to Med Tracker in Drive (found through the proxy). Report tabs inside Med Tracker itself (older
   // imports) are read too; when both have the same date, the "Lab results" one wins.
-  if(hasMeds) tabs[MEDS_TAB] = await (await fetchViaProxy(proxyUrl(MEDS_TAB))).text();
-  for(const t of labTabs) tabs[t] = await (await fetchViaProxy(proxyUrl(t))).text();
   try{
     const res = await fetch(PROXY_BASE_URL + '/medtracker/lab-report/where', {
       method: 'POST', cache: 'no-store',
@@ -847,9 +850,7 @@ async function loadAllTabs(){
     if(where.labsSheetId){
       const list = await (await fetchViaProxy(`${PROXY_BASE_URL}/?sheetId=${encodeURIComponent(where.labsSheetId)}&action=list`)).json();
       state.labsSheetTabs = (list.tabs || []).map(x => x.title).filter(isLabTab);
-      for(const t of state.labsSheetTabs){
-        tabs[t] = await (await fetchViaProxy(`${PROXY_BASE_URL}/?sheetId=${encodeURIComponent(where.labsSheetId)}&sheetName=${encodeURIComponent(t)}`)).text();
-      }
+      await load(state.labsSheetTabs, t => `${PROXY_BASE_URL}/?sheetId=${encodeURIComponent(where.labsSheetId)}&sheetName=${encodeURIComponent(t)}`);
     }
     state.labsStale = false;
   } catch(e){
@@ -954,6 +955,7 @@ const fmtDMY = d3.timeFormat('%d/%m/%Y');
 const fmtMonth = d3.timeFormat('%B %Y');
 function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function fmtNum(v, dp){ return v == null ? '—' : String(parseFloat((+v).toFixed(dp == null ? (Number.isInteger(v) ? 0 : 1) : dp))); }
+function markOn(btn, on){ btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', on); }
 function mean(a){ return a.length ? a.reduce((s,v) => s + v, 0) / a.length : null; }
 function past(){ return state.rows.filter(r => !r.planned); }
 function daysAgoText(d){
@@ -1181,7 +1183,7 @@ function renderDaily(){
     points: f, domain, band: FASTING_NORMAL, height: 230, curve: d3.curveLinear,
     tip: q => `<b>${fmtDMY(q.d)}</b><br>Fasting sugar: <b>${fmtNum(q.v)}</b> mg/dL`,
   });
-  document.querySelectorAll('#fastingRanges button').forEach(b => b.classList.toggle('on', b.dataset.r === state.range));
+  document.querySelectorAll('#fastingRanges button').forEach(b => markOn(b, b.dataset.r === state.range));
 
   renderLog();
 }
@@ -1357,6 +1359,12 @@ document.addEventListener('click', e => {
   if(label && medTipFor !== label){ medTipFor = label; showTip(medTipHtml(label), e); }
   else if(medTipFor){ medTipFor = null; hideTip(); }
 });
+// Enter on a focused name does the same (on a lab test it opens the graph instead, which says it all).
+document.addEventListener('keydown', e => {
+  if(e.key !== 'Enter' || !e.target.matches(TIP_SEL) || e.target.closest('[data-test]')) return;
+  const b = e.target.getBoundingClientRect();
+  medTipFor = e.target; showTip(medTipHtml(e.target), {pageX: b.left + window.scrollX, pageY: b.bottom + window.scrollY + 46});
+});
 
 // ---------- labs ----------
 // Tier 1: key markers for the current treatment, shown as cards with a trend, in this order.
@@ -1511,7 +1519,7 @@ function renderLabs(){
   const onlyOut = labFilterValue() === 'out';
   const isOff = x => { const s = labStatus(x); return s === 'high' || s === 'low'; };
   const latestOf = t => byTest.get(t)[byTest.get(t).length - 1];
-  document.querySelectorAll('#labFilter button').forEach(b => b.classList.toggle('on', b.dataset.f === (onlyOut ? 'out' : 'all')));
+  document.querySelectorAll('#labFilter button').forEach(b => markOn(b, b.dataset.f === (onlyOut ? 'out' : 'all')));
 
   // Tier 1: cards
   let html = KEY_LABS.map(g => {
@@ -1545,7 +1553,8 @@ function renderLabs(){
       `</tbody></table></div>`;
   }
 
-  // Tier 3: one summary line per routine panel, full table behind "Show all"
+  // Tier 3: one summary line per routine panel, full table behind it; a panel you opened stays open on a refresh
+  const openPanels = [...el.querySelectorAll('.lab-panel[open]')].map(d => d.dataset.panel);
   const dates = [...new Set(state.labs.map(x => +x.date))].sort((a,b) => a - b).map(d => new Date(d));
   SUMMARY_GROUPS.forEach(grp => {
     const tests = [...byTest.keys()].filter(t => byTest.get(t)[0].group === grp);
@@ -1564,7 +1573,7 @@ function renderLabs(){
         return `<tr data-test="${esc(t)}"><td>${labName(t)}</td>${cols.map(d => { const x = s.find(y => +y.date === +d);
           return `<td class="${x ? 'st-' + (labStatus(x) || 'none') : ''}">${x ? labValue(x) : ''}</td>`; }).join('')}<td class="muted">${labRange(s[s.length - 1])}</td></tr>`; }).join('') +
       `</tbody></table></div>`;
-    html += `<details class="lab-panel"><summary><b>${esc(grp)}</b> <span class="muted">· ${latest.length} test${latest.length === 1 ? '' : 's'} on ${fmtDM(latestDate)}</span> ${line}</summary>${table}</details>`;
+    html += `<details class="lab-panel" data-panel="${esc(grp)}"${openPanels.includes(grp) ? ' open' : ''}><summary><b>${esc(grp)}</b> <span class="muted">· ${latest.length} test${latest.length === 1 ? '' : 's'} on ${fmtDM(latestDate)}</span> ${line}</summary>${table}</details>`;
   });
 
   // One entry per report date, newest first (the PDFs themselves stay in the folder on the PC).
@@ -1613,14 +1622,8 @@ const labChartModal = document.getElementById('labChartModal');
 function closeLabChart(){ labChartModal.classList.remove('open'); hideTip(); }
 document.getElementById('labChartClose').addEventListener('click', closeLabChart);
 labChartModal.addEventListener('click', e => { if(e.target === labChartModal) closeLabChart(); });
-// Escape closes the open dialog, through its own Close / Cancel button.
-document.addEventListener('keydown', e => {
-  if(e.key !== 'Escape') return;
-  const id = ['labChart', 'entry', 'rem', 'med', 'lab'].find(x => document.getElementById(x + 'Modal').classList.contains('open'));
-  if(id) document.getElementById({labChart: 'labChartClose', entry: 'entryCancel', rem: 'remCancel', med: 'medClose', lab: 'labCancel'}[id]).click();
-});
 document.getElementById('labs').addEventListener('dblclick', e => { const el = e.target.closest('[data-test]'); if(el){ e.preventDefault(); openLabChart(el.dataset.test); } });
-document.getElementById('labs').addEventListener('keydown', e => { const el = e.target.closest('.lab-card[data-test]'); if(el && e.key === 'Enter') openLabChart(el.dataset.test); });
+document.getElementById('labs').addEventListener('keydown', e => { const el = e.target.closest('[data-test]'); if(el && e.key === 'Enter') openLabChart(el.dataset.test); });
 
 // All / Out of range, remembered on this device.
 function labFilterValue(){ try{ return localStorage.getItem('mt_labFilter') === 'out' ? 'out' : 'all'; } catch(e){ return 'all'; } }
@@ -1652,6 +1655,7 @@ function renderLabsLegacy(){
 }
 
 function renderAll(){
+  medTipFor = null; hideTip();   // its element is about to be replaced
   renderToday();
   renderTiles();
   renderDaily();
@@ -1752,15 +1756,8 @@ function openEntry(){
   fx('entryError').textContent = '';
   fillEntryForm();
   entryModal.classList.add('open');
-  history.pushState({mtModal: true}, '');
 }
-function closeEntry(fromPop){
-  if(!entryModal.classList.contains('open')) return;
-  entryModal.classList.remove('open');
-  if(!fromPop && history.state && history.state.mtModal) history.back();
-}
-// The phone's Back button closes the window instead of leaving the app.
-window.addEventListener('popstate', () => closeEntry(true));
+function closeEntry(){ entryModal.classList.remove('open'); }
 
 async function saveEntry(ev){
   ev.preventDefault();
@@ -2091,6 +2088,30 @@ document.querySelectorAll('.cal-btn input').forEach(pick => {
 fx('entryCard').addEventListener('submit', saveEntry);
 entryModal.addEventListener('click', e => { if(e.target === entryModal) closeEntry(); });
 
+// ---------- dialogs ----------
+// Every dialog opens and closes by its "open" class; the rest happens here. Opening one moves the keyboard focus
+// into it and adds a history step, so the phone's Back button closes it instead of leaving the app.
+const DIALOG_CLOSE = {labChartModal: 'labChartClose', entryModal: 'entryCancel', remModal: 'remCancel', medModal: 'medClose', labModal: 'labCancel'};
+const dialogs = Object.keys(DIALOG_CLOSE).map(fx);
+let dialogNow = null, dialogOpener = null, closedByBack = false;
+const dialogWatch = new MutationObserver(() => {
+  const now = dialogs.find(d => d.classList.contains('open')) || null;
+  if(now === dialogNow) return;
+  const was = dialogNow; dialogNow = now;
+  if(now && !was){ dialogOpener = document.activeElement; history.pushState(null, ''); }
+  document.querySelector('.wrap').inert = fx('bottomNav').inert = !!now;
+  if(now) now.firstElementChild.focus();
+  else { dialogOpener.focus({preventScroll: true}); if(!closedByBack) history.back(); }
+  closedByBack = false;
+});
+dialogs.forEach(d => { d.firstElementChild.tabIndex = -1; dialogWatch.observe(d, {attributeFilter: ['class']}); });
+window.addEventListener('popstate', () => { if(dialogNow){ closedByBack = true; fx(DIALOG_CLOSE[dialogNow.id]).click(); } });
+document.addEventListener('keydown', e => {
+  if(e.key !== 'Escape') return;
+  if(medTipFor){ medTipFor = null; hideTip(); }
+  else if(dialogNow) fx(DIALOG_CLOSE[dialogNow.id]).click();
+});
+
 // ---------- add lab report ----------
 // 1. Save: the PDF goes into the "Laboratory test results" folder on this PC as YYMMDD.pdf (Chrome/Edge
 //    folder access, picked once and kept in IndexedDB) -- only there, not to Drive. On a phone it's
@@ -2296,8 +2317,6 @@ async function syncLabFolder(interactive){
   }
 }
 
-
-// Wired first, so a later failure can never leave the button dead.
 document.getElementById('refreshBtn').addEventListener('click', refresh);
 document.querySelectorAll('#fastingRanges button').forEach(b => b.addEventListener('click', () => {
   state.range = b.dataset.r;
