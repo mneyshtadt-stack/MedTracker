@@ -1,0 +1,2328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MedTracker</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#F3F5F3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E1512" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MedTracker">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  /* Design: cool off-white ground, deep green-black ink, one teal accent; orange (with ▲/▼ and a label)
+     for anything out of range. Geist for text, Geist Mono for numbers. */
+  :root{
+    color-scheme: light;
+    --page:#F3F5F3; --surface:#FFFFFF; --ink:#12201B; --ink-2:#4A5752; --muted:#66736E;
+    --grid:#EEF2F0; --axis:#D5DCD8; --border:#E2E7E4; --soft:#EEF2F0;
+    --series-1:#0B6E5F; --on-accent:#FFFFFF;
+    --accent-soft:#E3F1EE; --accent-line:#B7DDD4; --warn-soft:#FBEBDD; --warn-line:#F2C9A8; --warn-card:#FFFBF7;
+    --band:#E3F1EE;
+    --good-text:#0B6E5F; --bad-text:#9A4308; --critical:#B4500A;
+    --empty:#EEF2F0; --check:#0B6E5F; --unchecked:#B4500A;
+    --mono:'Geist Mono', ui-monospace, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      color-scheme: dark;
+      --page:#0E1512; --surface:#16201C; --ink:#EEF3F1; --ink-2:#B4C2BC; --muted:#8C9A95;
+      --grid:#23302B; --axis:#34433D; --border:#26332E; --soft:#1F2B26;
+      --series-1:#3DD6B5; --on-accent:#0E1512;
+      --accent-soft:#163A33; --accent-line:#24584D; --warn-soft:#3A2614; --warn-line:#5C3B1E; --warn-card:#1E1A15;
+      --band:rgba(61,214,181,0.12);
+      --good-text:#3DD6B5; --bad-text:#F0A060; --critical:#F0A060;
+      --empty:#23302B; --check:#3DD6B5; --unchecked:#F0A060;
+    }
+  }
+  :root[data-theme="dark"]{
+    color-scheme: dark;
+    --page:#0E1512; --surface:#16201C; --ink:#EEF3F1; --ink-2:#B4C2BC; --muted:#8C9A95;
+    --grid:#23302B; --axis:#34433D; --border:#26332E; --soft:#1F2B26;
+    --series-1:#3DD6B5; --on-accent:#0E1512;
+    --accent-soft:#163A33; --accent-line:#24584D; --warn-soft:#3A2614; --warn-line:#5C3B1E; --warn-card:#1E1A15;
+    --band:rgba(61,214,181,0.12);
+    --good-text:#3DD6B5; --bad-text:#F0A060; --critical:#F0A060;
+    --empty:#23302B; --check:#3DD6B5; --unchecked:#F0A060;
+  }
+
+  *{box-sizing:border-box;}
+  body{margin:0; background:var(--page); color:var(--ink);
+    font-family:'Geist', system-ui, -apple-system, "Segoe UI", sans-serif; font-size:15px; line-height:1.45;
+    -webkit-tap-highlight-color:transparent;}
+  button, input{font-family:inherit;}
+  a{color:var(--series-1);}
+  .wrap{display:none; max-width:1200px; margin:0 auto; padding:24px 20px 56px;}
+  body.mt-unlocked .wrap{display:block;}
+  body.mt-unlocked #lockScreen{display:none;}
+
+  /* Buttons */
+  .btn{font:inherit; font-size:14px; font-weight:500; min-height:44px; padding:0 16px; border-radius:10px; cursor:pointer;
+    border:1px solid var(--axis); background:var(--surface); color:var(--ink); display:inline-flex; align-items:center; justify-content:center; gap:6px;}
+  .btn.primary{border-color:var(--series-1); background:var(--series-1); color:var(--on-accent); font-weight:600;}
+  .btn.dark{border-color:var(--ink); background:var(--ink); color:var(--page); font-weight:600;}
+  .btn:disabled{opacity:0.5; cursor:default;}
+
+  #lockScreen{min-height:100vh; display:flex; align-items:center; justify-content:center; padding:16px;}
+  #lockCard{background:var(--surface); border:1px solid var(--border); border-radius:20px;
+    padding:32px 24px; max-width:380px; width:100%; text-align:center;}
+  #lockCard h2{margin:12px 0 4px; font-size:22px;}
+  #lockCard p{margin:0 0 18px; color:var(--ink-2); font-size:14px;}
+  #googleSignInBtn{display:flex; justify-content:center; min-height:44px;}
+  #lockError{color:var(--bad-text); font-size:13px; margin-top:10px; min-height:1em;}
+  #webauthnLoginBtn{display:none; width:100%; max-width:280px; margin:14px auto 0; font:inherit; font-size:15px; font-weight:600;
+    min-height:48px; padding:0 16px; border-radius:12px; cursor:pointer; border:0; background:var(--series-1); color:var(--on-accent);}
+
+  /* Header */
+  header{display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:20px;}
+  h1{margin:0; font-size:24px; display:flex; align-items:center; gap:10px;}
+  .brand{margin:0; line-height:0;}
+  .brand-row{display:flex; align-items:center; gap:14px; margin:0; font-size:28px; font-weight:700; letter-spacing:-0.02em;}
+  .brand-row .brand-logo{width:56px; height:56px;}
+  @media (max-width:420px){ .brand-row{font-size:24px; gap:12px;} .brand-row .brand-logo{width:48px; height:48px;} }
+  .brand-logo{display:block;}
+  #lockCard .brand{display:flex; justify-content:center; margin:0 0 12px;}
+  #todayLine{font-size:14px; color:var(--ink-2);}
+  #accountLine{font-size:13px; color:var(--ink-2); margin-top:4px;}
+  .hdr-right{display:flex; flex-direction:column; align-items:flex-end; gap:6px; font-size:12px; color:var(--muted);}
+  .hdr-actions{display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end;}
+  #status{min-height:1em;}
+  #status.err{color:var(--bad-text);}
+
+  /* Dashboard (design canvas "MedTracker without Today", option C4 "Strip"): a Fasting sugar panel with the
+     latest reading on a scale against the two averages, then the weekly injection (this week's days, next dose) and
+     HbA1c (time since the test). Rendered by renderTiles() into #tiles. */
+  .dash{display:flex; flex-direction:column; gap:16px; margin-bottom:16px; scroll-margin-top:16px;}
+  .dash-panel{background:var(--surface); border:1px solid var(--border); border-radius:20px; padding:22px 26px;}
+  .dash-head{display:flex; justify-content:space-between; align-items:baseline; gap:8px 16px; flex-wrap:wrap; margin-bottom:14px;}
+  .dash-head h2{margin:0; font-size:17px; font-weight:650;}
+  .dash-head span{font-size:13px; color:var(--ink-2);}
+  .sugar{display:grid; grid-template-columns:minmax(220px, 300px) minmax(0, 1fr); gap:20px 36px; align-items:center;}
+  .sugar-latest{display:flex; flex-direction:column; gap:4px;}
+  .sugar-latest .lbl, .dash-sub{font-size:13px; color:var(--ink-2);}
+  .sugar-latest .big{display:flex; align-items:baseline; gap:12px;}
+  .sugar-latest .big b{font:700 76px/1 var(--mono); letter-spacing:-0.03em;}
+  .sugar-latest .big .up, .sugar-latest .big .down{font-size:17px;}
+  .scale{position:relative; height:150px;}
+  .scale-track{position:absolute; left:0; right:0; top:48px; height:8px; border-radius:4px; background:var(--soft);}
+  .scale-band{position:absolute; top:48px; height:8px; border-radius:4px; background:var(--accent-soft); box-shadow:inset 0 0 0 1px var(--accent-line);}
+  .scale-tick{position:absolute; top:42px; width:4px; height:20px; border-radius:2px; background:var(--ink-2); transform:translateX(-50%);}
+  .scale-dot{position:absolute; top:38px; width:28px; height:28px; border-radius:999px; border:4px solid var(--surface); box-sizing:border-box; transform:translateX(-50%);}
+  .scale-lbl{position:absolute; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:1px; white-space:nowrap; font-size:12px; color:var(--ink-2);}
+  .scale-lbl b{font:600 16px var(--mono); color:var(--ink);}
+  .scale-lbl.above{top:0;} .scale-lbl.below{top:68px;} .scale-lbl.below2{top:110px;}
+  .scale-axis{display:flex; justify-content:space-between; font:12px var(--mono); color:var(--muted); margin-top:2px;}
+  .dash-row{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:16px;}
+  .dash-row .dash-head{margin-bottom:12px;}
+  .dash-row .dash-head h2 b{font-family:var(--mono); font-weight:700; margin-left:6px;}
+  .week{display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:6px;}
+  .week span{border-radius:12px; padding:7px 0; display:flex; flex-direction:column; align-items:center; gap:1px; background:var(--soft); font-size:12px; color:var(--ink-2);}
+  .week span b{font:600 15px var(--mono); color:var(--ink);}
+  .week span.now{background:var(--surface); box-shadow:inset 0 0 0 1.5px var(--ink);}
+  .week span.dose{background:var(--series-1); color:var(--on-accent);}
+  .week span.dose b{color:var(--on-accent);}
+  .since-bar{height:10px; border-radius:5px; background:var(--soft); overflow:hidden; margin:4px 0 8px;}
+  .since-bar i{display:block; height:10px; border-radius:5px; background:var(--series-1);}
+  .dash-foot{display:flex; justify-content:space-between; gap:8px; font-size:13px; color:var(--ink-2);}
+  .up{color:var(--bad-text); font-weight:600;} .down{color:var(--good-text); font-weight:600;}
+  @media (max-width:760px){
+    .sugar{grid-template-columns:1fr;}
+    .sugar-latest .big b{font-size:60px;}
+    .dash-row{grid-template-columns:1fr;}
+    .dash-panel{padding:18px 18px;}
+  }
+
+  /* Cards */
+  section.card{background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:20px; margin-bottom:16px; scroll-margin-top:16px;}
+  section.card h2{font-size:16px; font-weight:600; margin:0 0 2px;}
+  .card-sub{font-size:13px; color:var(--ink-2); margin-bottom:10px;}
+  .card-head{display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap;}
+  /* Segmented control */
+  .ranges{display:inline-flex; gap:4px; padding:4px; background:var(--soft); border-radius:12px;}
+  .ranges button{font:inherit; font-size:13px; font-weight:600; min-width:48px; height:36px; padding:0 12px; border-radius:9px; cursor:pointer;
+    border:0; background:transparent; color:var(--ink-2);}
+  .ranges button.on{background:var(--surface); color:var(--ink); box-shadow:0 1px 2px rgba(0,0,0,0.08);}
+  .chart{width:100%; position:relative;}
+  .chart svg{display:block; width:100%; overflow:visible;}
+  .chart-title{font-size:13px; font-weight:600; color:var(--ink-2); margin:12px 0 0;}
+  .empty-note{color:var(--muted); font-size:13px; padding:20px 0; text-align:center;}
+
+  .tick text{fill:var(--muted); font:500 11px var(--mono);}
+  .gridline{stroke:var(--grid); stroke-width:1;}
+  .baseline{stroke:var(--axis); stroke-width:1;}
+
+  #tip{position:absolute; pointer-events:none; background:var(--surface); color:var(--ink);
+    border:1px solid var(--border); border-radius:10px; padding:8px 12px; font-size:12px;
+    box-shadow:0 8px 24px rgba(0,0,0,0.14); display:none; z-index:30; white-space:nowrap;}
+  #tip b{font-weight:600;}
+
+  /* Collapsible month groups, like the sheet's +/- row groups. */
+  details.month{border-top:1px solid var(--grid);}
+  details.month:first-child{border-top:none;}
+  details.month > summary{list-style:none; cursor:pointer; padding:10px 0; font-size:13px; color:var(--ink);
+    display:flex; align-items:baseline; flex-wrap:wrap; column-gap:8px; row-gap:2px; user-select:none;}
+  details.month > summary::-webkit-details-marker{display:none;}
+  details.month > summary::before{content:'+'; display:inline-flex; align-items:center; justify-content:center;
+    flex:0 0 20px; height:20px; border:1px solid var(--axis); border-radius:6px; font-size:13px; line-height:1; color:var(--ink-2);}
+  details.month[open] > summary::before{content:'\2212';}
+  details.month > summary b{font-weight:600; white-space:nowrap;}
+  details.month > summary span{color:var(--ink-2);}
+  .month-body{padding:0 0 12px 28px;}
+  #adherence .month-body{padding-left:0;}
+  .year-body{padding:0 0 4px 28px;}
+  .month-current{padding-bottom:12px;}
+  .mc-head{display:flex; flex-wrap:wrap; align-items:baseline; column-gap:8px; font-size:13px; padding:4px 0 8px;}
+  .mc-head span{color:var(--ink-2);}
+  tr.planned td{color:var(--muted);}
+  .adh-grid{display:grid; gap:6px; align-items:center; justify-content:start;}
+  .adh-grid .med{font-size:14px; font-weight:500; color:var(--ink); white-space:nowrap; padding-right:8px;}
+  .has-tip{cursor:help; text-decoration:underline dotted; text-underline-offset:3px; text-decoration-color:var(--axis);}
+  .adh-grid .med[data-med]{cursor:help; text-decoration:underline dotted; text-underline-offset:3px; text-decoration-color:var(--axis);}
+  .adh-grid .dn{font:500 11px var(--mono); color:var(--muted); text-align:center;}
+  /* Checkbox look: teal box with a white tick = taken, orange outline = not taken. */
+  .cell, .cb{aspect-ratio:1; border-radius:7px; background:transparent;
+    display:flex; align-items:center; justify-content:center;}
+  .cb{display:inline-flex; width:16px; height:16px; border-radius:4px; vertical-align:middle;}
+  .cell.taken::after, .cb.taken::after{content:''; width:26%; height:48%; margin-top:-10%;
+    border:solid var(--on-accent); border-width:0 2px 2px 0; transform:rotate(45deg);}
+  .cell.taken, .cb.taken{background:var(--check);}
+  .cell.missed, .cb.missed{box-shadow:inset 0 0 0 2px var(--unchecked);}
+  .cell.planned, .cb.planned{box-shadow:inset 0 0 0 1.5px var(--axis); opacity:0.7;}
+  .cell.blank{background:var(--empty);}
+  .legend{display:flex; gap:16px; flex-wrap:wrap; font-size:13px; color:var(--ink-2); margin-top:10px;}
+  .legend i{display:inline-block; width:11px; height:11px; border-radius:3px; vertical-align:-1px; margin-right:5px;}
+
+  table{border-collapse:collapse; width:100%; font-size:13px;}
+  th,td{padding:8px; text-align:right; border-bottom:1px solid var(--grid); font-variant-numeric:tabular-nums; white-space:nowrap;}
+  td{font-family:var(--mono); font-size:13px;}
+  td:first-child{font-family:'Geist', sans-serif;}
+  th:first-child,td:first-child{text-align:left;}
+  th{font-weight:600; color:var(--ink-2); font-size:12px;}
+  .scroll-x{overflow-x:auto;}
+  details{margin-top:10px; font-size:13px;}
+  summary{cursor:pointer; color:var(--ink-2);}
+
+  .ghost-btn{font:inherit; font-size:14px; font-weight:500; min-height:44px; padding:0 14px; border-radius:10px; cursor:pointer; white-space:nowrap;
+    border:1px solid var(--axis); background:var(--surface); color:var(--ink);}
+  .modal{position:fixed; inset:0; background:rgba(10,18,15,0.5); display:none; align-items:center; justify-content:center; padding:16px; z-index:20;}
+  .modal.open{display:flex;}
+  .modal-card{background:var(--surface); border:1px solid var(--border); border-radius:20px; padding:22px; width:100%; max-width:420px;}
+  .modal-card h3{margin:0 0 6px; font-size:20px; font-weight:700; letter-spacing:-0.01em;}
+  .modal-hint{font-size:13px; color:var(--ink-2); margin-bottom:14px;}
+  .modal-error{color:var(--bad-text); font-size:13px; min-height:1em; margin-top:6px;}
+  #labFile{font:inherit; font-size:13px; max-width:210px;}
+  #labModal .modal-card{max-width:560px; max-height:calc(100vh - 32px); overflow:auto;}
+  #labChartModal .modal-card{max-width:680px; max-height:calc(100vh - 32px); overflow:auto;}
+  #labChart{margin:10px 0 14px;}
+  #labs [data-test]{cursor:pointer; user-select:none; -webkit-user-select:none;}
+  .lab-links{font-size:13px; color:var(--ink-2); margin:12px 0 0;}
+  .lab-actions{display:flex; gap:8px; align-items:center; flex-wrap:wrap;}
+  .cmd-box{display:flex; align-items:center; gap:8px; background:var(--page); border:1px solid var(--axis); border-radius:10px; padding:8px 10px; margin:4px 0 12px;}
+  .cmd-box code{flex:1; font:14px var(--mono);}
+  .modal-steps{font-size:14px; margin:0 0 6px; padding-left:20px; line-height:1.6;}
+  #labSync{font-size:13px; color:var(--ink-2); margin-top:6px; min-height:1em;}
+  #labSync button{margin-left:6px;}
+
+  /* Lab results */
+  .lab-group{font-size:12px; font-weight:600; color:var(--ink-2); margin:18px 0 10px; text-transform:uppercase; letter-spacing:0.08em;}
+  .lab-group:first-child{margin-top:4px;}
+  .lab-cards{display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:10px;}
+  .lab-card{border:1px solid var(--border); border-radius:12px; padding:14px; background:var(--surface); display:flex; flex-direction:column; gap:4px;}
+  .lab-card.off{border-color:var(--warn-line); background:var(--warn-card);}
+  .lab-top{display:flex; justify-content:space-between; align-items:center; gap:8px;}
+  .lab-name{font-size:14px; font-weight:600;}
+  .lab-mid{display:flex; justify-content:space-between; align-items:center; gap:8px; margin:2px 0;}
+  .lab-val{font:600 26px/1.1 var(--mono);}
+  .lab-val small{font:500 12px 'Geist', sans-serif; color:var(--ink-2);}
+  .lab-sub{font-size:12px; color:var(--ink-2);}
+  .spark{flex:0 0 auto;}
+  .chip{display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius:10px; white-space:nowrap;}
+  .chip.ok{color:var(--good-text); background:var(--accent-soft);}
+  .chip.high, .chip.low{color:var(--bad-text); background:var(--warn-soft);}
+  .lab-table td.st-high, .lab-table td.st-low{color:var(--bad-text); font-weight:600;}
+  .muted{color:var(--muted);}
+  details.lab-panel{border-top:1px solid var(--grid); padding:10px 0;}
+  details.lab-panel:first-of-type{margin-top:14px;}
+  details.lab-panel > summary{cursor:pointer; font-size:13px; line-height:1.9;}
+  details.lab-panel .scroll-x{margin-top:6px;}
+
+  /* Add entry dialog */
+  #entryModal{position:fixed; inset:0; background:rgba(10,18,15,0.5); display:none; align-items:center; justify-content:center; padding:16px; z-index:20;}
+  #entryModal.open{display:flex;}
+  #entryCard{background:var(--surface); border:1px solid var(--border); border-radius:20px; padding:22px; width:100%; max-width:420px;}
+  #entryCard h3{margin:0 0 4px; font-size:20px; font-weight:700; letter-spacing:-0.01em;}
+  #entryHint{font-size:13px; color:var(--ink-2); margin-bottom:14px; min-height:1em;}
+  .f-row{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px;}
+  .f-row label{font-size:14px; font-weight:500;}
+  .f-row input[type=text], .f-row input[type=number]{font:500 16px var(--mono); width:170px; height:44px; padding:0 12px; border-radius:10px;
+    border:1px solid var(--axis); background:var(--page); color:var(--ink);}
+  /* Calendar button: a see-through native date input over the icon, so a tap opens the system picker;
+     the picked date is written into the dd/mm/yyyy text box. */
+  .date-pick{position:relative; display:inline-flex; width:170px;}
+  .f-row .date-pick input[type=text]{width:100%; padding-right:44px;}
+  .cal-btn{position:absolute; right:0; top:0; width:44px; height:44px; display:flex; align-items:center; justify-content:center; color:var(--ink-2);}
+  .cal-btn input{position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; border:0; padding:0;}
+  .f-row input[type=checkbox]{width:22px; height:22px; accent-color:var(--series-1);}
+  .f-checks{display:flex; gap:8px; margin:4px 0 14px; flex-wrap:wrap;}
+  .f-checks label{flex:1; min-width:calc(50% - 4px); box-sizing:border-box; display:flex; align-items:center; justify-content:center; gap:8px; min-height:48px; padding:0 10px;
+    border:1px solid var(--axis); border-radius:12px; font-size:14px; font-weight:600; cursor:pointer;}
+  .f-checks label:has(input:checked){border-color:var(--series-1); background:var(--accent-soft);}
+  .f-checks input{width:20px; height:20px; accent-color:var(--series-1); margin:0;}
+  .f-actions{display:flex; justify-content:flex-end; gap:8px; margin-top:8px;}
+  .f-actions button{font:inherit; font-size:15px; font-weight:600; min-height:48px; padding:0 18px; border-radius:12px; cursor:pointer;
+    border:1px solid var(--axis); background:var(--surface); color:var(--ink);}
+  .f-actions button.primary{background:var(--series-1); border-color:var(--series-1); color:var(--on-accent);}
+  .f-actions button:disabled{opacity:0.5; cursor:default;}
+  #entryError{color:var(--bad-text); font-size:13px; min-height:1em; margin-top:6px;}
+
+  /* Reminders */
+  #remBtn{padding:0 12px;}
+  .rem-status{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding:12px 14px; margin-bottom:14px;
+    border-radius:12px; background:var(--soft); font-size:14px;}
+  .rem-status.on{background:var(--accent-soft);}
+  #remModal .modal-card{background:var(--page); max-height:calc(100vh - 32px); overflow:auto;}
+  .rem-card{background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:12px 14px; margin-bottom:10px;
+    display:flex; flex-direction:column; gap:10px;}
+  .rem-head{display:flex; align-items:center; gap:12px;}
+  .rem-text{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px;}
+  .rem-label{display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:13px; color:var(--ink-2);}
+  .rem-label select{font:inherit; font-size:13px; height:44px; padding:0 6px; border-radius:10px; border:1px solid var(--axis);
+    background:var(--surface); color:var(--ink);}
+  .rem-card input[data-time]{font:500 28px/1.1 var(--mono); width:5ch; min-height:44px; padding:0 6px; margin-left:-7px; box-sizing:content-box;
+    border:1px solid transparent; border-radius:8px; background:transparent; color:var(--ink);}
+  .rem-card input[data-time]:hover, .rem-card input[data-time]:focus{border-color:var(--axis); background:var(--page);}
+  .rem-meds{display:grid; grid-template-columns:repeat(auto-fit, minmax(68px, 1fr)); gap:6px;}
+  .rem-meds button{font:inherit; font-size:13px; min-height:44px; padding:0 4px; border-radius:10px; cursor:pointer;
+    border:1px solid var(--axis); background:var(--surface); color:var(--ink);}
+  .rem-meds button[aria-pressed="true"]{background:var(--series-1); border-color:var(--series-1); color:var(--on-accent); font-weight:600;}
+  .rem-done{font:inherit; font-size:13px; min-height:44px; border-radius:10px; cursor:pointer; display:flex; align-items:center;
+    justify-content:center; gap:8px; border:1px dashed var(--axis); background:var(--surface); color:var(--ink-2);}
+  .rem-done[aria-pressed="true"]{border-color:var(--series-1); background:var(--accent-soft); color:var(--ink);}
+  .rem-card.off .rem-text, .rem-card.off .rem-meds, .rem-card.off .rem-done{opacity:0.45;}
+  #medModal .modal-card{max-height:calc(100vh - 32px); overflow:auto;}
+  .med-item{display:flex; align-items:center; gap:8px; padding:10px 0; border-top:1px solid var(--grid); flex-wrap:wrap;}
+  .med-item:first-child{border-top:0;}
+  .med-item .med-text{flex:1; min-width:150px; display:flex; flex-direction:column; gap:2px;}
+  .med-item .med-text span{font-size:12px; color:var(--ink-2);}
+  .med-item.off .med-text b{color:var(--ink-2); font-weight:500;}
+  .med-form{display:flex; flex-direction:column; gap:10px; margin-top:12px; padding:14px; border-radius:14px; background:var(--page);}
+  .med-form label{display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--ink-2);}
+  .med-form input{font:inherit; font-size:15px; min-height:44px; padding:0 10px; border-radius:10px; border:1px solid var(--axis);
+    background:var(--surface); color:var(--ink);}
+  .med-form .opt{color:var(--muted);}
+  .med-form .row{display:flex; gap:8px; justify-content:flex-end;}
+  .switch{appearance:none; -webkit-appearance:none; flex:none; width:46px; height:28px; border-radius:14px; margin:0; cursor:pointer;
+    background:var(--axis); position:relative; transition:background .15s;}
+  .switch::after{content:''; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:11px; background:#fff;
+    box-shadow:0 1px 2px rgba(0,0,0,0.2); transition:transform .15s;}
+  .switch:checked{background:var(--series-1);}
+  .switch:checked::after{transform:translateX(18px);}
+  .switch:focus-visible{outline:2px solid var(--series-1); outline-offset:2px;}
+
+  /* Phone: bottom navigation, dialogs as bottom sheets */
+  #bottomNav{display:none;}
+  @media (max-width:700px){
+    .wrap{padding:18px 14px calc(104px + env(safe-area-inset-bottom));}
+    header{margin-bottom:14px;}
+    .hdr-actions .hide-sm{display:none;}
+    .hdr-right{width:100%; flex-direction:row-reverse; justify-content:space-between; align-items:center;}
+    #buildLine{display:none;}
+    section.card{padding:16px; border-radius:18px;}
+    body.mt-unlocked #bottomNav{display:flex; position:fixed; left:0; right:0; bottom:0; z-index:15; background:var(--surface);
+      border-top:1px solid var(--border); justify-content:space-around; align-items:flex-start;
+      padding:8px 6px calc(8px + env(safe-area-inset-bottom));}
+    #bottomNav a{flex:1; max-width:84px; min-height:52px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+      text-decoration:none; color:var(--muted); font:500 11px 'Geist', sans-serif; background:none; border:0; cursor:pointer; padding:0;}
+    #bottomNav svg{width:24px; height:24px;}
+    #bottomNav .nav-add{flex:none; width:56px; height:56px; margin-top:-20px; border-radius:18px; border:0; background:var(--series-1); color:var(--on-accent);
+      display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 6px 16px rgba(11,110,95,0.3);}
+    #entryModal, .modal{align-items:flex-end; padding:0;}
+    #entryCard, .modal-card{max-width:none; border-radius:24px 24px 0 0; padding:20px 18px calc(24px + env(safe-area-inset-bottom)); border-width:1px 0 0;}
+    .f-row input[type=text], .f-row input[type=number]{width:60%;}
+    .date-pick{width:60%;}
+  }
+  @media (hover:hover){
+    .btn:hover, .ghost-btn:hover{border-color:var(--ink-2);}
+    .btn.primary:hover, .f-actions button.primary:hover{filter:brightness(1.08);}
+  }
+</style>
+</head>
+<body>
+<script src="https://accounts.google.com/gsi/client?hl=en" async defer></script>
+<!-- The MedTracker logo with its wordmark, same design as the app icon (icon-192.png / icon-512.png). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="mtLogo">
+      <rect width="192" height="192" rx="36" fill="#0d1b2a"></rect>
+      <g transform="translate(24.96 10) scale(0.74)">
+        <path d="M96 30 C 96 30 48 88 48 118 A 48 48 0 0 0 144 118 C 144 88 96 30 96 30 Z" fill="#2dd4bf"></path>
+        <polyline points="58,122 80,122 90,100 102,142 112,112 134,122" fill="none" stroke="#0d1b2a" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"></polyline>
+      </g>
+      <text x="96" y="165" text-anchor="middle" fill="#ffffff" font-family="'Segoe UI', system-ui, -apple-system, sans-serif" font-weight="600" font-size="25">MedTracker</text>
+    </g>
+  </defs>
+</svg>
+<div id="lockScreen">
+  <div id="lockCard">
+    <h2 class="brand"><svg class="brand-logo" viewBox="0 0 192 192" width="120" height="120" role="img" aria-label="MedTracker"><use href="#mtLogo"></use></svg></h2>
+    <p>Sign in with your Google account to continue.</p>
+    <div id="googleSignInBtn"></div>
+    <button id="webauthnLoginBtn" type="button">Unlock with Face ID / Fingerprint</button>
+    <div id="lockError"></div>
+  </div>
+</div>
+
+<script>
+  const GOOGLE_WEB_CLIENT_ID = '179631696884-t1r997qilgcbs5c9feddokdofu74avnp.apps.googleusercontent.com';
+  // The owner's account, as a hash so the public code doesn't show the address. Only decides whether to
+  // show the app: the proxy checks the real address on every request.
+  const ALLOWED_GOOGLE_EMAIL_HASH = '55a331cd';
+  function mtIsOwner(email){
+    let h = 0x811c9dc5;   // FNV-1a, 32-bit
+    for(const c of String(email || '').trim().toLowerCase()){ h ^= c.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
+    return h.toString(16).padStart(8, '0') === ALLOWED_GOOGLE_EMAIL_HASH;
+  }
+  // Its own key rather than SheetPulse's pf_idToken (the two apps once shared the github.io origin).
+  const TOKEN_KEY = 'mt_idToken';
+  // Set once this device has a registered fingerprint / Face ID credential; kept across sign-out.
+  const WEBAUTHN_FLAG = 'mt_webauthn_device';
+
+  function mtDecodeJwt(token){
+    const payload = token.split('.')[1];
+    return JSON.parse(decodeURIComponent(escape(atob(payload.replace(/-/g,'+').replace(/_/g,'/')))));
+  }
+
+  // The real access gate is server-side: the proxy independently verifies this same ID token's
+  // signature and email on every request. This check only decides whether to show the UI.
+  function mtSetAccountLine(payload){
+    const el = document.getElementById('accountLine');
+    if(!el) return;
+    const avatar = payload.picture
+      ? `<img src="${payload.picture}" alt="" referrerpolicy="no-referrer" onerror="this.remove()" style="width:22px; height:22px; border-radius:50%; vertical-align:-6px; margin-right:8px;">`
+      : '';
+    // A fingerprint session token carries no photo -- name the account in words instead.
+    const who = payload.picture ? '' : `Signed in as ${String(payload.email || '').replace(/[<>&"]/g, '')} &middot; `;
+    // Registering needs a real Google sign-in (payload.picture/email_verified only come from Google).
+    const offer = mtWebAuthnSupported() && payload.email_verified && localStorage.getItem(WEBAUTHN_FLAG) !== '1'
+      ? ` &middot; <a href="#" id="mtEnableWebAuthnLink">Enable Face ID / Fingerprint</a>` : '';
+    el.innerHTML = `${avatar}${who}<a href="#" id="mtSignOutLink">Sign out</a>${offer}`;
+    document.getElementById('mtSignOutLink').addEventListener('click', function(e){ e.preventDefault(); mtSignOut(); });
+    const en = document.getElementById('mtEnableWebAuthnLink');
+    if(en) en.addEventListener('click', function(e){ e.preventDefault(); mtWebAuthnRegister(); });
+  }
+
+  // ---- Fingerprint / Face ID (WebAuthn) ----
+  // Same flow as SheetPulse, against the same proxy endpoints; the proxy keeps MedTracker's
+  // credentials separate from SheetPulse's because they belong to different sites.
+  function mtWebAuthnSupported(){
+    return !!(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create);
+  }
+  function mtB64uToBuf(s){
+    const b = s.replace(/-/g, '+').replace(/_/g, '/');
+    const raw = atob(b + (b.length % 4 ? '='.repeat(4 - b.length % 4) : ''));
+    const buf = new Uint8Array(raw.length);
+    for(let i = 0; i < raw.length; i++) buf[i] = raw.charCodeAt(i);
+    return buf.buffer;
+  }
+  function mtBufToB64u(buffer){
+    const bytes = new Uint8Array(buffer);
+    let s = '';
+    for(let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  // Registers this device, so later visits can skip Google sign-in (a 30-day session instead of ~1 hour).
+  async function mtWebAuthnRegister(){
+    try{
+      const idToken = localStorage.getItem(TOKEN_KEY);
+      const optRes = await fetch(PROXY_BASE_URL + '/webauthn/register-options', { method: 'POST', headers: { Authorization: 'Bearer ' + idToken } });
+      if(optRes.status === 401) throw new Error('sign out and sign in with Google again first (a fresh Google sign-in is needed)');
+      if(!optRes.ok) throw new Error('could not start (' + optRes.status + ')');
+      const options = await optRes.json();
+      const cred = await navigator.credentials.create({ publicKey: Object.assign({}, options, {
+        challenge: mtB64uToBuf(options.challenge),
+        user: Object.assign({}, options.user, { id: mtB64uToBuf(options.user.id) }),
+        excludeCredentials: (options.excludeCredentials || []).map(c => Object.assign({}, c, { id: mtB64uToBuf(c.id) })),
+        // A device-only key (not a synced passkey): on some Android phones creating a passkey fails
+        // with "unknown error ... credential manager", while this older route still works. Unlocking
+        // is unaffected -- the proxy always lists this device's key explicitly.
+        authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'discouraged', requireResidentKey: false, userVerification: 'required' },
+      })});
+      const verifyRes = await fetch(PROXY_BASE_URL + '/webauthn/register-verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + idToken },
+        body: JSON.stringify({
+          id: cred.id, rawId: mtBufToB64u(cred.rawId), type: cred.type,
+          response: { clientDataJSON: mtBufToB64u(cred.response.clientDataJSON), attestationObject: mtBufToB64u(cred.response.attestationObject) },
+          clientExtensionResults: cred.getClientExtensionResults ? cred.getClientExtensionResults() : {},
+          deviceLabel: navigator.platform || 'This device',
+        }),
+      });
+      if(!verifyRes.ok) throw new Error('the server could not verify it');
+      localStorage.setItem(WEBAUTHN_FLAG, '1');
+      mtSetAccountLine(mtDecodeJwt(idToken));
+      alert('Face ID / Fingerprint unlock is now enabled on this device.');
+    } catch(e){
+      if(e.name === 'NotAllowedError') return;   // cancelled at the fingerprint prompt
+      alert('Could not enable biometric unlock: ' + e.message);
+    }
+  }
+
+  // Unlocks with the registered fingerprint instead of Google; the proxy verifies it and returns a
+  // 30-day session token, used exactly like a Google ID token from then on.
+  async function mtWebAuthnLogin(){
+    const errEl = document.getElementById('lockError');
+    errEl.textContent = '';
+    try{
+      const optRes = await fetch(PROXY_BASE_URL + '/webauthn/auth-options', { method: 'POST' });
+      if(optRes.status === 404){ localStorage.removeItem(WEBAUTHN_FLAG); throw new Error('none registered'); }
+      if(!optRes.ok) throw new Error('could not start');
+      const options = await optRes.json();
+      const cred = await navigator.credentials.get({ publicKey: Object.assign({}, options, {
+        challenge: mtB64uToBuf(options.challenge),
+        allowCredentials: (options.allowCredentials || []).map(c => Object.assign({}, c, { id: mtB64uToBuf(c.id) })),
+      })});
+      const verifyRes = await fetch(PROXY_BASE_URL + '/webauthn/auth-verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: cred.id, rawId: mtBufToB64u(cred.rawId), type: cred.type,
+          response: {
+            clientDataJSON: mtBufToB64u(cred.response.clientDataJSON),
+            authenticatorData: mtBufToB64u(cred.response.authenticatorData),
+            signature: mtBufToB64u(cred.response.signature),
+            userHandle: cred.response.userHandle ? mtBufToB64u(cred.response.userHandle) : null,
+          },
+          clientExtensionResults: cred.getClientExtensionResults ? cred.getClientExtensionResults() : {},
+        }),
+      });
+      if(!verifyRes.ok) throw new Error('verification failed');
+      const { token } = await verifyRes.json();
+      localStorage.setItem(TOKEN_KEY, token);
+      document.body.classList.add('mt-unlocked');
+      mtSetAccountLine(mtDecodeJwt(token));
+      loadSnapshot();
+      refresh();
+    } catch(e){
+      if(e.name === 'NotAllowedError') return;
+      errEl.textContent = 'Fingerprint unlock didn\'t work. Use Google sign-in instead.';
+    }
+  }
+
+  function mtSignOut(){
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem('mt_snapshot');   // the saved copy of the sheet goes too -- it's health data
+    document.body.classList.remove('mt-unlocked');
+    if(window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect();
+    location.reload();
+  }
+
+  function mtHandleGoogleCredential(response){
+    const idToken = response.credential;
+    let payload;
+    try{ payload = mtDecodeJwt(idToken); } catch(e){ payload = null; }
+    const errEl = document.getElementById('lockError');
+    if(!payload || !mtIsOwner(payload.email) || !payload.email_verified){
+      errEl.textContent = 'This Google account is not authorized.';
+      return;
+    }
+    localStorage.setItem(TOKEN_KEY, idToken);
+    errEl.textContent = '';
+    document.body.classList.add('mt-unlocked');
+    mtSetAccountLine(payload);
+    refresh();
+  }
+
+  // A still-valid token from an earlier visit skips straight to unlocked; a Google ID token
+  // expires after ~1 hour, and the proxy rejects it independently once it does.
+  (function mtRestoreSession(){
+    const existing = localStorage.getItem(TOKEN_KEY);
+    if(!existing) return;
+    try{
+      const payload = mtDecodeJwt(existing);
+      if(mtIsOwner(payload.email) && payload.exp > Date.now()/1000){
+        document.body.classList.add('mt-unlocked');
+        document.addEventListener('DOMContentLoaded', function(){ mtSetAccountLine(payload); });
+      } else {
+        localStorage.removeItem(TOKEN_KEY);
+      }
+    } catch(e){ localStorage.removeItem(TOKEN_KEY); }
+  })();
+
+  window.addEventListener('load', function(){
+    if(window.google && google.accounts && google.accounts.id){
+      google.accounts.id.initialize({ client_id: GOOGLE_WEB_CLIENT_ID, callback: mtHandleGoogleCredential });
+      google.accounts.id.renderButton(document.getElementById('googleSignInBtn'), {theme:'outline', size:'large', text:'signin_with'});
+    }
+    if(mtWebAuthnSupported() && localStorage.getItem(WEBAUTHN_FLAG) === '1'){
+      const btn = document.getElementById('webauthnLoginBtn');
+      btn.style.display = 'block';
+      btn.addEventListener('click', mtWebAuthnLogin);
+    }
+  });
+</script>
+
+<div class="wrap">
+  <header>
+    <div style="display:flex; align-items:center; gap:14px">
+      <svg class="brand-logo" viewBox="0 0 192 192" width="56" height="56" aria-hidden="true"><use href="#mtLogo"></use></svg>
+      <div>
+        <h1 class="brand-row">MedTracker</h1>
+        <div id="todayLine"></div>
+        <div id="accountLine"></div>
+      </div>
+    </div>
+    <div class="hdr-right">
+      <div class="hdr-actions">
+        <button id="remBtn" type="button" class="btn" aria-label="Reminders" title="Reminders"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 4 1.5 6 2.5 7h-17C4.5 16 6 14 6 10zM10 20a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button id="refreshBtn" type="button" class="btn">Refresh</button>
+        <button id="addBtn" type="button" class="btn primary hide-sm">+ Add entry</button>
+      </div>
+      <div id="status"></div>
+      <div id="buildLine"></div>
+    </div>
+  </header>
+
+  <div class="dash" id="tiles"></div>
+
+  <section class="card" id="medsSection">
+    <div class="card-head">
+      <div><h2>Daily medication</h2>
+      <div class="card-sub">Only days with an entry in the sheet are shown</div></div>
+      <button type="button" id="medBtn" class="btn">Medicines</button>
+    </div>
+    <div id="adherence"></div>
+    <div class="legend">
+      <span><span class="cb taken"></span> Taken</span>
+      <span><span class="cb missed"></span> Not taken</span>
+    </div>
+  </section>
+
+  <section class="card" id="trendsSection">
+    <div class="card-head">
+      <div>
+        <h2>Fasting sugar</h2>
+        <div class="card-sub">mg/dL · shaded band is the normal fasting range (70–100)</div>
+      </div>
+      <div class="ranges" id="fastingRanges">
+        <button type="button" data-r="1M">1M</button>
+        <button type="button" data-r="3M">3M</button>
+        <button type="button" data-r="YTD">YTD</button>
+        <button type="button" data-r="MAX">MAX</button>
+      </div>
+    </div>
+    <div class="chart" id="fastingChart"></div>
+    <div class="chart-title" style="margin:16px 0 4px;">Daily log</div>
+    <div id="dailyTable"></div>
+  </section>
+
+  <section class="card" id="injectionSection">
+    <h2 id="injectionTitle">Weekly injection dose</h2>
+    <div class="card-sub">mg per weekly injection · dashed and hollow = planned</div>
+    <div class="chart" id="injectionChart"></div>
+  </section>
+
+  <section class="card" id="labsSection">
+    <div class="card-head">
+      <div>
+        <h2>Lab results</h2>
+        <div class="card-sub">Latest result, change since the previous test, and the normal range or target from the lab report</div>
+      </div>
+      <div class="lab-actions">
+        <div class="ranges" id="labFilter" role="group" aria-label="Show">
+          <button type="button" data-f="all">All</button>
+          <button type="button" data-f="out">Out of range</button>
+        </div>
+        <button type="button" id="labUploadBtn" class="btn">+ Add lab report</button>
+      </div>
+    </div>
+    <div id="labSync"></div>
+    <div class="scroll-x" id="labs"></div>
+  </section>
+</div>
+
+<nav id="bottomNav" aria-label="Main">
+  <a href="#tiles"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-5h-6v5H5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Home</a>
+  <a href="#trendsSection"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="4,16 9,11 13,14 20,7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Trends</a>
+  <button type="button" class="nav-add" id="navAdd" aria-label="Add entry"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+  <a href="#medsSection"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13" y="4" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="4" y="13" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13" y="13" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Meds</a>
+  <a href="#labsSection"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v6l-5 9a2 2 0 0 0 2 3h12a2 2 0 0 0 2-3l-5-9V3M8 3h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Labs</a>
+</nav>
+
+<div id="remModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="remTitle">
+  <div class="modal-card">
+    <h3 id="remTitle">Reminders</h3>
+    <div class="modal-hint">Notifications on your phone at fixed times, whether or not the app is open. Changes save as you go. <a href="#" id="remMeds">Edit the medicine list</a></div>
+    <div class="rem-status">
+      <span id="remState">Checking…</span>
+      <button type="button" id="remEnable" class="btn primary" style="display:none">Turn on for this phone</button>
+      <button type="button" id="remTest" class="btn" style="display:none">Send test</button>
+    </div>
+    <div id="remRows"></div>
+    <div id="remError" class="modal-error"></div>
+    <div class="f-actions">
+      <button type="button" class="primary" id="remCancel">Done</button>
+    </div>
+  </div>
+</div>
+
+<div id="medModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="medTitle">
+  <div class="modal-card">
+    <h3 id="medTitle">Medicines</h3>
+    <div class="modal-hint">The daily medicines you tick off. The list is kept in the sheet's Medicines tab.</div>
+    <div id="medList"></div>
+    <form id="medAdd" class="med-form" autocomplete="off">
+      <b>Add a medicine</b>
+      <label><span>Name</span><input name="name" maxlength="30" required></label>
+      <label><span>What it's for <span class="opt">(optional)</span></span><input name="about" maxlength="300"></label>
+      <div class="modal-hint">Adds a checkbox column for it to the sheet, just before the weekly injection.</div>
+      <button type="submit" class="btn primary">Add medicine</button>
+    </form>
+    <div id="medError" class="modal-error"></div>
+    <div class="f-actions"><button type="button" class="primary" id="medClose">Done</button></div>
+  </div>
+</div>
+
+<div id="labModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="labTitle">
+  <form id="labCard" class="modal-card" autocomplete="off">
+    <h3 id="labTitle">Add lab report</h3>
+    <div id="labStep1">
+      <div class="modal-hint">Saved as <b id="labName">YYMMDD.pdf</b> in <span id="labWhere">your "Laboratory test results" folder</span>.</div>
+      <div class="f-row"><label for="labFile">Report (PDF)</label><input type="file" id="labFile" accept="application/pdf,.pdf"></div>
+      <div class="f-row"><label for="labDate">Test date</label><span class="date-pick"><input type="text" id="labDate" inputmode="numeric" placeholder="dd/mm/yyyy" maxlength="10"><span class="cal-btn"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><input type="date" data-for="labDate" aria-label="Pick the date from a calendar"></span></span></div>
+      <div id="labFolderRow" class="modal-hint" style="display:none">Folder: <b id="labFolderName"></b> · <a href="#" id="labFolderChange">Change</a></div>
+    </div>
+    <div id="labStep2" style="display:none">
+      <div class="modal-hint" id="labDone"></div>
+      <div class="cmd-box"><code id="labCmd"></code><button type="button" id="labCopy" class="btn">Copy</button></div>
+      <ol class="modal-steps">
+        <li>Open the lab-report assistant in the <b>MedTracker</b> folder on this PC.</li>
+        <li>Paste the command (<b>Ctrl+V</b>) and press <b>Enter</b>. It reads the report and adds it as tab <b id="labCsv">YYMMDD</b> of <b>Lab results.xlsx</b>.</li>
+        <li>Come back to MedTracker. It adds the new results to the <b>Lab results</b> sheet in Google Drive by itself.</li>
+      </ol>
+    </div>
+    <div id="labBusy" class="modal-hint" style="display:none"></div>
+    <div id="labError" class="modal-error"></div>
+    <div class="f-actions">
+      <button type="button" id="labCancel">Cancel</button>
+      <button type="submit" class="primary" id="labSave">Save</button>
+    </div>
+  </form>
+</div>
+
+<!-- One lab test over time: opened by double-clicking its card or table row on the Labs section. -->
+<div id="labChartModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="labChartTitle">
+  <div class="modal-card">
+    <h3 id="labChartTitle"></h3>
+    <div class="modal-hint" id="labChartSub"></div>
+    <div class="modal-hint" id="labChartInfo"></div>
+    <div id="labChart"></div>
+    <div class="scroll-x"><table class="lab-table" id="labChartTable"></table></div>
+    <div class="f-actions">
+      <button type="button" id="labChartClose">Close</button>
+    </div>
+  </div>
+</div>
+<div id="tip"></div>
+
+<div id="entryModal" role="dialog" aria-modal="true" aria-labelledby="entryTitle">
+  <form id="entryCard" autocomplete="off">
+    <h3 id="entryTitle">Add entry</h3>
+    <div id="entryHint"></div>
+    <div class="f-row"><label for="fDate">Date</label><span class="date-pick"><input type="text" id="fDate" required inputmode="numeric" placeholder="dd/mm/yyyy" maxlength="10"><span class="cal-btn"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><input type="date" data-for="fDate" aria-label="Pick the date from a calendar"></span></span></div>
+    <div class="f-checks" id="fChecks" role="group" aria-label="Medicines taken"></div>
+    <div class="f-row"><label for="fInjection" id="injectionLabel">Weekly injection (mg)</label><input type="number" id="fInjection" step="0.05" min="0" inputmode="decimal"></div>
+    <div class="f-row"><label for="fFasting">Fasting Sugar</label><input type="number" id="fFasting" step="1" min="0" inputmode="numeric"></div>
+    <div id="entryError"></div>
+    <div class="f-actions">
+      <button type="button" id="entryCancel">Cancel</button>
+      <button type="submit" class="primary" id="entrySave">Save</button>
+    </div>
+  </form>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script>
+const BUILD_ID = "1798061869";
+const SHEET_ID = "15tQF2ZVb1jxMr_FAgMA4_Id8-zP5SJJWeOCNoOztJ_M";
+const PROXY_BASE_URL = "https://api.sheetpulse.org";
+const SNAPSHOT_KEY = 'mt_snapshot';
+// The sheet is the only store: edits made directly in Google Sheets show up on the next refresh
+// (this timer, returning to the app, the Refresh button, or right after a save).
+const REFRESH_MS = 5 * 60 * 1000;
+const FASTING_NORMAL = [70, 100];
+
+// This page is public, so it names no medicine: the daily ones come from the sheet's "Medicines" tab (Key, Name, About,
+// Benefits, Active), edited in the app's Medicines dialog, and the weekly injection from its column's header.
+const MEDS_TAB = 'Medicines';
+let MEDS = [];
+// label: the header without its unit; key: what the proxy calls that column (the header's first word, lower case).
+let INJECTION = {label: 'Weekly injection', key: ''};
+const activeMeds = () => MEDS.filter(m => m.active !== false);
+const medNames = () => Object.fromEntries(MEDS.map(m => [m.key, m.label]));
+// Every medicine from the tab counts from its first tick: a column added later has unticked boxes on older days.
+function parseMeds(csv){
+  const grid = Papa.parse(csv.trim(), {skipEmptyLines:true}).data;
+  const head = (grid[0] || []).map(h => String(h).trim().toLowerCase());
+  const get = (r, name) => String(r[head.indexOf(name)] == null ? '' : r[head.indexOf(name)]).trim();
+  const list = grid.slice(1).map(r => ({key: get(r, 'key'), label: get(r, 'name'), uses: get(r, 'about'),
+    benefits: get(r, 'benefits').split(';').map(x => x.trim()).filter(Boolean),
+    active: get(r, 'active').toUpperCase() !== 'FALSE', fromFirstTick: true})).filter(m => m.key && m.label);
+  return list.length ? list : null;
+}
+const LABS_TAB = 'Labs';
+// A lab report tab is named after its date, YYMMDD (the same name as the report's PDF).
+function isLabTab(name){ return /^\d{6}$/.test(name) || name === LABS_TAB; }
+const LABS = [
+  {key:'glucoseB', label:'Glucose (B)', unit:'mg/dL'},
+  {key:'hba1c',    label:'HbA1c',       unit:'%'},
+  {key:'alt',      label:'ALT (GPT)',   unit:'U/L'},
+  {key:'ast',      label:'AST (GOT)',   unit:'U/L'},
+];
+// Sheet header text -> field. Matched case-insensitively, so a renamed unit in brackets still maps.
+const HEADER_MAP = [
+  [/^date/i, 'date'],
+  [/^fasting/i, 'fasting'],
+  [/^glucose/i, 'glucoseB'], [/^hba1c/i, 'hba1c'], [/^alt/i, 'alt'], [/^ast/i, 'ast'],
+];
+const MONTHS = ['january','february','march','april','may','june','july','august','september','october','november','december'];
+
+let state = {rows: [], baseline: null, range: '3M'};
+
+// ---------- data access ----------
+function proxyUrl(sheetName){
+  return `${PROXY_BASE_URL}/?sheetId=${encodeURIComponent(SHEET_ID)}&sheetName=${encodeURIComponent(sheetName)}`;
+}
+function proxyListUrl(){
+  return `${PROXY_BASE_URL}/?sheetId=${encodeURIComponent(SHEET_ID)}&action=list`;
+}
+function fetchViaProxy(url){
+  const idToken = localStorage.getItem(TOKEN_KEY) || '';
+  return fetch(url, {cache:'no-store', headers:{Authorization:`Bearer ${idToken}`}}).then(res => {
+    if(res.status === 401){
+      localStorage.removeItem(TOKEN_KEY);
+      document.body.classList.remove('mt-unlocked');
+      throw new Error('Session expired — sign in again');
+    }
+    if(!res.ok) throw new Error('Proxy returned ' + res.status);
+    return res;
+  });
+}
+
+// One tab per year (2026, 2027, ...), found automatically so a new year needs no code change.
+async function loadAllTabs(){
+  // If the list can't be read, the refresh fails and what's on screen stays: guessing the tabs would drop
+  // the Medicines tab and swap in the built-in list.
+  const list = await (await fetchViaProxy(proxyListUrl())).json();
+  const titles = (list.tabs || []).map(t => t.title);
+  let years = titles.filter(t => /^\d{4}$/.test(t)).sort();
+  state.years = years;
+  const hasMeds = titles.includes(MEDS_TAB), labTabs = titles.filter(isLabTab);
+  if(!years.length) years = [String(new Date().getFullYear())];
+  const tabs = {};
+  for(const y of years){
+    tabs[y] = await (await fetchViaProxy(proxyUrl(y))).text();
+  }
+  // Lab results: one tab per report named YYMMDD (e.g. 260903), in the separate "Lab results" sheet next
+  // to Med Tracker in Drive (found through the proxy). Report tabs inside Med Tracker itself (older
+  // imports) are read too; when both have the same date, the "Lab results" one wins.
+  if(hasMeds) tabs[MEDS_TAB] = await (await fetchViaProxy(proxyUrl(MEDS_TAB))).text();
+  for(const t of labTabs) tabs[t] = await (await fetchViaProxy(proxyUrl(t))).text();
+  try{
+    const res = await fetch(PROXY_BASE_URL + '/medtracker/lab-report/where', {
+      method: 'POST', cache: 'no-store',
+      headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + (localStorage.getItem(TOKEN_KEY) || '')},
+      body: JSON.stringify({sheetId: SHEET_ID}),
+    });
+    if(!res.ok) throw new Error('Proxy returned ' + res.status);
+    const where = await res.json();
+    state.labsSheetTabs = [];
+    if(where.labsSheetId){
+      const list = await (await fetchViaProxy(`${PROXY_BASE_URL}/?sheetId=${encodeURIComponent(where.labsSheetId)}&action=list`)).json();
+      state.labsSheetTabs = (list.tabs || []).map(x => x.title).filter(isLabTab);
+      for(const t of state.labsSheetTabs){
+        tabs[t] = await (await fetchViaProxy(`${PROXY_BASE_URL}/?sheetId=${encodeURIComponent(where.labsSheetId)}&sheetName=${encodeURIComponent(t)}`)).text();
+      }
+    }
+    state.labsStale = false;
+  } catch(e){
+    if(!localStorage.getItem(TOKEN_KEY)) throw e;
+    // Lab file not reachable: keep the results from the last good load, and skip the folder sync this time.
+    let old = {}; try{ old = JSON.parse(localStorage.getItem(SNAPSHOT_KEY)).tabs || {}; } catch(_){}
+    Object.keys(old).filter(isLabTab).forEach(t => { if(!(t in tabs)) tabs[t] = old[t]; });
+    state.labsSheetTabs = null; state.labsStale = true;
+  }
+  return tabs;
+}
+
+// ---------- parsing ----------
+function toBool(s){
+  s = String(s || '').trim().toUpperCase();
+  return s === 'TRUE' ? true : s === 'FALSE' ? false : null;
+}
+function toNum(s){
+  s = String(s == null ? '' : s).replace(/,/g,'').trim();
+  if(s === '') return null;
+  const n = parseFloat(s);
+  return isNaN(n) ? null : n;
+}
+
+// Rows are dd/mm with no year: the year comes from the "🗓 October 2026" month row above them,
+// falling back to the tab's own name.
+function parseTab(csv, tabYear){
+  const grid = Papa.parse(csv.trim(), {skipEmptyLines:false}).data;
+  let cols = null, headerYear = +tabYear;
+  const rows = [], undatedLabs = [];
+  for(const r of grid){
+    const first = String(r[0] || '').trim();
+    if(!cols){
+      if(/^date/i.test(first)){
+        cols = {};
+        r.forEach((h, i) => {
+          const t = String(h).trim(), med = MEDS.find(m => m.label.toLowerCase() === t.toLowerCase());
+          const hit = med ? [null, med.key] : HEADER_MAP.find(([re]) => re.test(t));
+          if(hit && !(hit[1] in cols)) cols[hit[1]] = i;
+        });
+        // The weekly injection is the "(mg)" column, else the one just before Fasting.
+        const free = i => i > 0 && String(r[i]).trim() && !Object.values(cols).includes(i);
+        let inj = r.findIndex((h, i) => /\(mg\)/i.test(h) && free(i));
+        if(inj < 0 && free(cols.fasting - 1)) inj = cols.fasting - 1;
+        if(inj > 0){
+          cols.injection = inj;
+          const label = String(r[inj]).replace(/\(mg\).*/i, '').trim();
+          if(label) INJECTION = {label, key: label.split(/\s/)[0].toLowerCase()};
+        }
+      }
+      continue;
+    }
+    const monthHit = first.match(/([A-Za-z]+)\s+(\d{4})/);
+    if(monthHit && MONTHS.includes(monthHit[1].toLowerCase())){ headerYear = +monthHit[2]; continue; }
+
+    const get = k => (k in cols) ? r[cols[k]] : '';
+    const rec = {
+      injection: toNum(get('injection')), fasting: toNum(get('fasting')),
+      glucoseB: toNum(get('glucoseB')), hba1c: toNum(get('hba1c')), alt: toNum(get('alt')), ast: toNum(get('ast')),
+    };
+    MEDS.forEach(m => { rec[m.key] = toBool(get(m.key)); });
+    const dm = String(get('date')).trim().match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/);
+    if(dm){
+      let yr = dm[3] ? +dm[3] : headerYear;
+      if(yr < 100) yr += 2000;
+      rec.date = new Date(yr, +dm[2] - 1, +dm[1]);
+      rows.push(rec);
+    } else if(LABS.some(l => rec[l.key] != null)){
+      undatedLabs.push(rec);
+    }
+  }
+  return {rows, undatedLabs};
+}
+
+function buildState(tabs){
+  MEDS = (tabs[MEDS_TAB] && parseMeds(tabs[MEDS_TAB])) || [];   // before the year tabs: their columns are found by name
+  let rows = [], undated = [];
+  const labKeys = Object.keys(tabs).filter(isLabTab);
+  state.labs = labKeys.length ? labKeys.flatMap(k => parseLabsTab(tabs[k])).sort((a,b) => a.date - b.date) : null;
+  Object.keys(tabs).filter(k => /^\d{4}$/.test(k)).sort().forEach(y => {
+    const p = parseTab(tabs[y], y);
+    rows = rows.concat(p.rows);
+    undated = undated.concat(p.undatedLabs);
+  });
+  rows.sort((a,b) => a.date - b.date);
+  const today = startOfDay(new Date());
+  rows.forEach(r => { r.planned = r.date > today; });
+  MEDS.filter(m => m.fromFirstTick).forEach(m => {
+    const first = rows.findIndex(r => r[m.key] === true);
+    rows.slice(0, first < 0 ? rows.length : first).forEach(r => { r[m.key] = null; });
+  });
+  state.rows = rows;
+  // The dateless labs row at the bottom of the sheet is the pre-treatment baseline.
+  state.baseline = undated.length ? undated[undated.length - 1] : null;
+}
+
+// ---------- helpers ----------
+function startOfDay(d){ return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+function addDays(d, n){ const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+const fmtDM = d3.timeFormat('%d/%m');
+const fmtDMY = d3.timeFormat('%d/%m/%Y');
+const fmtMonth = d3.timeFormat('%B %Y');
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function fmtNum(v, dp){ return v == null ? '—' : String(parseFloat((+v).toFixed(dp == null ? (Number.isInteger(v) ? 0 : 1) : dp))); }
+function mean(a){ return a.length ? a.reduce((s,v) => s + v, 0) / a.length : null; }
+function past(){ return state.rows.filter(r => !r.planned); }
+function daysAgoText(d){
+  const n = Math.round((startOfDay(new Date()) - d) / 86400000);
+  return n === 0 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago';
+}
+
+// ---------- tiles ----------
+function renderTiles(){
+  const p = past();
+  const today = startOfDay(new Date());
+  // Fasting sugar is measured about once a week, so the averages count readings, not calendar days.
+  const withF = p.filter(r => r.fasting != null);
+  const last = withF[withF.length - 1], prev = withF[withF.length - 2];
+  const last4 = withF.slice(-4).map(r => r.fasting), before4 = withF.slice(-8, -4).map(r => r.fasting);
+  const from3m = new Date(today); from3m.setMonth(from3m.getMonth() - 3);
+  const a3m = withF.filter(r => r.date >= from3m).map(r => r.fasting);
+  const m4 = mean(last4), mBefore = mean(before4), m3m = mean(a3m);
+  const delta = (d, what) => d === 0 ? ` · same as ${what}`
+    : ` · <span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${fmtNum(Math.abs(d), 0)}</span> vs ${what}`;
+
+  const oz = state.rows.filter(r => r.injection != null);
+  const ozNow = oz.filter(r => !r.planned).pop();
+  const ozNext = oz.find(r => r.planned);
+  const labA1c = (state.labs || []).filter(x => x.test === 'HbA1c' && x.num != null).pop();
+  const a1c = labA1c ? {hba1c: labA1c.num, date: labA1c.date}
+    : (p.filter(r => r.hba1c != null).pop() || (state.baseline && state.baseline.hba1c != null ? state.baseline : null));
+
+  document.getElementById('tiles').innerHTML = sugarPanel(last, prev, m4, mBefore, last4, withF, m3m, a3m, delta) +
+    `<div class="dash-row">${injectionPanel(ozNow, ozNext, today)}${hba1cPanel(a1c, today)}</div>`;
+}
+// Fasting sugar: the latest reading on a scale with the last-4 and 3-month averages (and the normal band).
+function sugarPanel(last, prev, m4, mBefore, last4, withF, m3m, a3m, delta){
+  if(!last) return `<section class="dash-panel"><div class="dash-head"><h2>Fasting sugar</h2></div><div class="dash-sub">No readings yet: add one with + Add entry.</div></section>`;
+  const vals = [last.fasting, m4, m3m].filter(v => v != null);
+  let lo = Math.floor((Math.min(...vals) - 10) / 20) * 20, hi = Math.ceil((Math.max(...vals) + 10) / 20) * 20;
+  if(hi - lo < 60){ const mid = (hi + lo) / 2; lo = Math.floor((mid - 30) / 10) * 10; hi = lo + 60; }
+  const at = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
+  const step = (hi - lo) / 3, ticks = [lo, lo + step, lo + 2 * step, hi].map(v => Math.round(v));
+  const out = last.fasting < FASTING_NORMAL[0] || last.fasting > FASTING_NORMAL[1];
+  const color = out ? 'var(--critical)' : 'var(--series-1)';
+  const bandL = at(FASTING_NORMAL[0]), bandR = at(FASTING_NORMAL[1]);
+  // Labels: the latest above the scale, the last-4 average below, the 3-month average above unless it would
+  // sit on the latest's label (then below, stacked further down if it would sit on the last-4 one too).
+  const pL = at(last.fasting), p4 = m4 != null ? at(m4) : null, p3 = m3m != null ? at(m3m) : null;
+  // "Near" = under 72px apart (the labels' width), as a share of the scale's width in either layout.
+  const boxW = document.getElementById('tiles').clientWidth, scaleW = Math.max(150, window.innerWidth <= 760 ? boxW - 38 : boxW - 390);
+  const near = (a, b) => a != null && b != null && Math.abs(a - b) * scaleW / 100 < 72;
+  const pos3 = near(p3, pL) ? (near(p3, p4) ? 'below2' : 'below') : 'above';
+  const lbl = (p, cls, name, v, ink) => p == null ? '' : `<div class="scale-lbl ${cls}" style="left:${p.toFixed(1)}%">${cls === 'above' ? `<span${ink ? ` style="color:${ink}"` : ''}>${name}</span><b${ink ? ` style="color:${ink}"` : ''}>${fmtNum(v, 0)}</b>` : `<b>${fmtNum(v, 0)}</b><span>${name}</span>`}</div>`;
+  return `<section class="dash-panel" aria-labelledby="sugarTitle">
+    <div class="dash-head"><h2 id="sugarTitle">Fasting sugar</h2><span>mg/dL · where the latest sits against your averages</span></div>
+    <div class="sugar">
+      <div class="sugar-latest">
+        <span class="lbl">Latest · ${fmtDM(last.date)} · ${daysAgoText(last.date)}</span>
+        <span class="big"><b>${fmtNum(last.fasting)}</b>${prev ? delta(last.fasting - prev.fasting, fmtDM(prev.date)).replace(/^ · /, '').replace(/ vs .*$/, '') : ''}</span>
+        <span class="lbl">${[prev && 'vs ' + fmtDM(prev.date), out && `outside the normal ${FASTING_NORMAL[0]}–${FASTING_NORMAL[1]}`].filter(Boolean).join(' · ')}</span>
+      </div>
+      <div>
+        <div class="scale" role="img" aria-label="Latest ${fmtNum(last.fasting)}, last 4 average ${fmtNum(m4, 0)}, 3-month average ${fmtNum(m3m, 0)} mg/dL">
+          <div class="scale-track"></div>
+          ${bandR > bandL ? `<div class="scale-band" style="left:${bandL.toFixed(1)}%; width:${(bandR - bandL).toFixed(1)}%" title="Normal ${FASTING_NORMAL[0]}–${FASTING_NORMAL[1]}"></div>` : ''}
+          ${p3 != null ? `<div class="scale-tick" style="left:${p3.toFixed(1)}%; background:var(--series-1)"></div>` : ''}
+          ${p4 != null ? `<div class="scale-tick" style="left:${p4.toFixed(1)}%"></div>` : ''}
+          <div class="scale-dot" style="left:${pL.toFixed(1)}%; background:${color}; box-shadow:0 0 0 1px ${color}"></div>
+          ${lbl(pL, 'above', 'latest', last.fasting, color)}${lbl(p4, 'below', 'last 4 avg', m4)}${lbl(p3, pos3, '3-month avg', m3m)}
+        </div>
+        <div class="scale-axis">${ticks.map(t => `<span>${t}</span>`).join('')}</div>
+        <div class="dash-sub" style="margin-top:8px">Last 4 since ${last4.length ? fmtDM(withF[withF.length - last4.length].date) : '—'}${mBefore != null && m4 != null ? delta(Math.round(m4) - Math.round(mBefore), 'the 4 before') : ''} · 3 months from ${a3m.length} reading${a3m.length === 1 ? '' : 's'} · normal band ${FASTING_NORMAL[0]}–${FASTING_NORMAL[1]}</div>
+      </div>
+    </div>
+  </section>`;
+}
+// Weekly injection: the current dose, the next one, and this week's days (today outlined, the dose day filled).
+function injectionPanel(ozNow, ozNext, today){
+  const days = [];
+  for(let i = 0; i < 7; i++){ const d = new Date(today); d.setDate(d.getDate() + i); days.push(d); }
+  const doseIso = ozNext ? toIsoDate(ozNext.date) : '';
+  const inDays = ozNext ? Math.round((startOfDay(ozNext.date) - today) / 86400000) : null;
+  const when = ozNext ? `Next dose ${ozNext.date.toLocaleDateString('en-GB', {weekday: 'short'})} ${fmtDM(ozNext.date)} · ${inDays === 0 ? 'today' : inDays === 1 ? 'tomorrow' : 'in ' + inDays + ' days'}` : (ozNow ? `Last: ${fmtDM(ozNow.date)}` : 'No doses yet');
+  return `<section class="dash-panel">
+    <div class="dash-head"><h2><span class="has-tip" data-info="injection" tabindex="0">${esc(INJECTION.label)}</span><b>${ozNow ? fmtNum(ozNow.injection, 2) + ' mg' : '—'}</b></h2><span style="color:var(--good-text); font-weight:600">${when}</span></div>
+    <div class="week">${days.map((d, i) => `<span class="${toIsoDate(d) === doseIso ? 'dose' : i === 0 ? 'now' : ''}">${d.toLocaleDateString('en-GB', {weekday: 'short'})}<b>${d.getDate()}</b></span>`).join('')}</div>
+    ${ozNext && inDays > 6 ? `<div class="dash-sub" style="margin-top:8px">${fmtNum(ozNext.injection, 2)} mg on ${fmtDMY(ozNext.date)}</div>` : ozNext ? `<div class="dash-sub" style="margin-top:8px">${fmtNum(ozNext.injection, 2)} mg</div>` : ''}
+  </section>`;
+}
+// HbA1c: the latest result and how long since the test, against the 3 months it reflects.
+function hba1cPanel(a1c, today){
+  if(!a1c) return `<section class="dash-panel"><div class="dash-head"><h2><span class="has-tip" data-info="hba1c" tabindex="0">HbA1c</span></h2></div><div class="dash-sub">No result yet.</div></section>`;
+  const weeks = a1c.date ? Math.max(0, Math.round((today - startOfDay(a1c.date)) / (7 * 86400000))) : null;
+  const three = a1c.date ? new Date(a1c.date) : null; if(three) three.setMonth(three.getMonth() + 3);
+  const f = a1c.date ? Math.max(0, Math.min(1, (today - a1c.date) / (three - a1c.date))) : 0;
+  return `<section class="dash-panel">
+    <div class="dash-head"><h2><span class="has-tip" data-info="hba1c" tabindex="0">HbA1c</span><b>${fmtNum(a1c.hba1c, 1)} %</b></h2><span>${a1c.date ? 'Tested ' + fmtDMY(a1c.date) : 'Baseline'}</span></div>
+    ${a1c.date ? `<div class="since-bar" role="img" aria-label="${weeks} weeks since the test"><i style="width:${(f * 100).toFixed(0)}%"></i></div>
+    <div class="dash-foot"><span>${weeks === 0 ? 'This week' : weeks === 1 ? '1 week' : weeks + ' weeks'} since the last test</span><span>3 months: ${fmtDMY(three)}</span></div>` : ''}
+  </section>`;
+}
+
+// ---------- charts ----------
+const tip = document.getElementById('tip');
+function showTip(html, ev){
+  tip.innerHTML = html;
+  tip.style.display = 'block';
+  const w = tip.offsetWidth;
+  let x = ev.pageX + 14;
+  if(x + w > window.scrollX + document.documentElement.clientWidth - 8) x = ev.pageX - w - 14;
+  tip.style.left = x + 'px';
+  tip.style.top = (ev.pageY - 40) + 'px';
+}
+function hideTip(){ tip.style.display = 'none'; }
+
+// One time-series chart: a single y-axis, 2px line, 8px markers, crosshair tooltip.
+function timeChart(el, cfg){
+  el.innerHTML = '';
+  const pts = cfg.points;
+  if(!pts.length){ el.innerHTML = `<div class="empty-note">${cfg.emptyText || 'No data in this range'}</div>`; return; }
+  const W = el.clientWidth || 320, H = cfg.height || 220;
+  const m = {t:14, r:14, b:24, l:34};
+  const x = d3.scaleTime().domain(cfg.domain).range([m.l, W - m.r]);
+  let lo = d3.min(pts, p => p.v), hi = d3.max(pts, p => p.v);
+  if(cfg.band){ lo = Math.min(lo, cfg.band[0]); hi = Math.max(hi, cfg.band[1]); }
+  const pad = (hi - lo) * 0.12 || Math.max(1, hi * 0.2);
+  const y = d3.scaleLinear().domain([cfg.zero ? 0 : lo - pad, hi + pad]).nice(4).range([H - m.b, m.t]);
+
+  const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('height', H);
+  const yt = svg.append('g').attr('class','tick');
+  y.ticks(4).forEach(t => {
+    yt.append('line').attr('class','gridline').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(t)).attr('y2', y(t));
+    yt.append('text').attr('x', m.l - 6).attr('y', y(t)).attr('dy','0.32em').attr('text-anchor','end').text(t);
+  });
+  svg.append('line').attr('class','baseline').attr('x1', m.l).attr('x2', W - m.r).attr('y1', H - m.b).attr('y2', H - m.b);
+  const xt = svg.append('g').attr('class','tick');
+  // d3 adds a month-start tick next to a day tick (e.g. 31/08 and 01/09); drop ticks that would collide.
+  let lastTx = -Infinity, lastTt = '';   // a short range ticks every few hours: show each date once
+  x.ticks(Math.max(2, Math.floor(W / 90))).forEach(t => {
+    if(x(t) - lastTx < 44 || fmtDM(t) === lastTt) return;
+    lastTx = x(t); lastTt = fmtDM(t);
+    xt.append('text').attr('x', x(t)).attr('y', H - m.b + 16).attr('text-anchor','middle').text(fmtDM(t));
+  });
+
+  if(cfg.band){
+    // bandOpen 'up' / 'down': a one-sided target, shaded on to the top / bottom of the plot.
+    const top = cfg.bandOpen === 'up' ? m.t : y(cfg.band[1]), bottom = cfg.bandOpen === 'down' ? H - m.b : y(cfg.band[0]);
+    svg.append('rect').attr('x', m.l).attr('width', W - m.l - m.r)
+      .attr('y', top).attr('height', bottom - top).attr('fill','var(--band)');
+  }
+
+  const color = cfg.color || 'var(--series-1)';
+  const line = d3.line().x(p => x(p.d)).y(p => y(p.v)).curve(cfg.curve || d3.curveMonotoneX);
+  const solid = pts.filter(p => !p.planned);
+  const planned = pts.filter(p => p.planned);
+  if(solid.length > 1) svg.append('path').attr('d', line(solid)).attr('fill','none').attr('stroke', color).attr('stroke-width', 2);
+  if(planned.length){
+    const bridge = solid.length ? [solid[solid.length - 1]].concat(planned) : planned;
+    if(bridge.length > 1) svg.append('path').attr('d', line(bridge)).attr('fill','none').attr('stroke', color)
+      .attr('stroke-width', 2).attr('stroke-dasharray','4 4');
+  }
+  if(cfg.stepEnd && solid.length){
+    // A step line ends at its last point; carry the last dose forward to today so the current dose reads as ongoing.
+    const lastP = solid[solid.length - 1], end = planned.length ? null : Math.min(+cfg.domain[1], +startOfDay(new Date()));
+    if(end && end > +lastP.d) svg.append('line').attr('x1', x(lastP.d)).attr('x2', x(end))
+      .attr('y1', y(lastP.v)).attr('y2', y(lastP.v)).attr('stroke', color).attr('stroke-width', 2);
+  }
+
+  const showDots = cfg.dots !== false && pts.length <= 120;
+  if(showDots){
+    svg.append('g').selectAll('circle').data(pts).join('circle')
+      .attr('cx', p => x(p.d)).attr('cy', p => y(p.v)).attr('r', 4)
+      .attr('fill', p => p.planned ? 'var(--surface)' : color)
+      .attr('stroke', p => p.planned ? color : 'var(--surface)').attr('stroke-width', 2);
+  }
+  if(cfg.labelChanges){
+    let prev = null;
+    pts.forEach(p => {
+      if(p.v !== prev){
+        // Right of the step's first point, so the label stays clear of the y-axis numbers;
+        // left of it near the right edge, so the last label isn't cut off.
+        const nearEnd = x(p.d) > W - m.r - 40;
+        svg.append('text').attr('x', x(p.d) + (nearEnd ? -6 : 6)).attr('y', y(p.v) - 9).attr('text-anchor', nearEnd ? 'end' : 'start')
+          .attr('font-size', 11).attr('fill','var(--ink-2)').text(cfg.fmt ? cfg.fmt(p.v, p) : p.v);
+      }
+      prev = p.v;
+    });
+  }
+
+  const hover = svg.append('g').style('display','none');
+  const vline = hover.append('line').attr('y1', m.t).attr('y2', H - m.b).attr('stroke','var(--axis)').attr('stroke-width',1);
+  const hdot = hover.append('circle').attr('r', 5).attr('fill', color).attr('stroke','var(--surface)').attr('stroke-width',2);
+  const bis = d3.bisector(p => p.d).center;
+  svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b)
+    .attr('fill','transparent').style('touch-action','pan-y')
+    .on('pointermove', function(ev){
+      const [mx] = d3.pointer(ev, svg.node());
+      const p = pts[bis(pts, x.invert(mx * (W / svg.node().getBoundingClientRect().width)))];
+      if(!p) return;
+      hover.style('display', null);
+      vline.attr('x1', x(p.d)).attr('x2', x(p.d));
+      hdot.attr('cx', x(p.d)).attr('cy', y(p.v));
+      showTip(cfg.tip(p), ev);
+    })
+    .on('pointerleave', function(){ hover.style('display','none'); hideTip(); });
+}
+
+function rangeStart(r){
+  const today = startOfDay(new Date());
+  if(r === '1M'){ const d = new Date(today); d.setMonth(d.getMonth() - 1); return d; }
+  if(r === '3M'){ const d = new Date(today); d.setMonth(d.getMonth() - 3); return d; }
+  if(r === 'YTD') return new Date(today.getFullYear(), 0, 1);
+  return null;
+}
+
+function renderDaily(){
+  const p = past();
+  const today = startOfDay(new Date());
+  const firstData = p.length ? p[0].date : today;
+  const rs = rangeStart(state.range);
+  const from = rs && rs > firstData ? rs : firstData;
+  const domain = [from, today > from ? today : addDays(from, 1)];
+  const inR = r => r.date >= from && r.date <= today;
+
+  const f = p.filter(r => r.fasting != null && inR(r)).map(r => ({d:r.date, v:r.fasting, r}));
+  timeChart(document.getElementById('fastingChart'), {
+    // Straight segments: a smoothed curve would invent a shape across days with no reading.
+    points: f, domain, band: FASTING_NORMAL, height: 230, curve: d3.curveLinear,
+    tip: q => `<b>${fmtDMY(q.d)}</b><br>Fasting sugar: <b>${fmtNum(q.v)}</b> mg/dL`,
+  });
+  document.querySelectorAll('#fastingRanges button').forEach(b => b.classList.toggle('on', b.dataset.r === state.range));
+
+  renderLog();
+}
+
+// ---------- month groups ----------
+// The current month is always shown open. Earlier months sit inside a collapsed group per year
+// (named like the sheet's year tab), each month with its own +/- toggle, like the sheet's row
+// groups. Months that only hold planned rows are left out. Whatever you open or close is
+// remembered per device.
+const MONTH_STATE_KEY = 'mt_months';
+function monthState(){ try{ return JSON.parse(localStorage.getItem(MONTH_STATE_KEY) || '{}'); } catch(e){ return {}; } }
+function monthKey(yr, mo){ return `${yr}-${String(mo + 1).padStart(2,'0')}`; }
+function isOpen(key){ return monthState()[key] === true; }
+function monthGroups(rows){
+  // Newest month first, like the sheet.
+  return d3.groups(rows, r => r.date.getFullYear() * 12 + r.date.getMonth()).sort((a,b) => b[0] - a[0])
+    .map(([k, rs]) => ({yr: Math.floor(k / 12), mo: k % 12, key: k, rows: rs, planned: rs.every(r => r.planned)}));
+}
+function groupDetails(key, cls, titleHtml, summaryHtml, bodyHtml){
+  const open = isOpen(key) ? ' open' : '';
+  return `<details class="month ${cls}" data-mkey="${key}" data-initial="${open ? 1 : 0}"${open}>` +
+    `<summary><b>${titleHtml}</b>${summaryHtml}</summary><div class="${cls}-body">${bodyHtml}</div></details>`;
+}
+// cfg: summary(rows) returns plain summary text; monthBody(group) returns html.
+function renderByYear(el, section, rows, cfg){
+  const now = new Date(), curKey = now.getFullYear() * 12 + now.getMonth();
+  const span = parts => { const t = parts.filter(Boolean).join(' · '); return t ? ` <span>· ${esc(t)}</span>` : ''; };
+  const groups = monthGroups(rows).filter(g => g.key <= curKey);
+  const cur = groups.find(g => g.key === curKey);
+  // cfg.hideCurrentHead: no "Month Year · summary" line above the current month (Daily medication).
+  let html = `<div class="month-current">` +
+    (cfg.hideCurrentHead ? '' : `<div class="mc-head"><b>${fmtMonth(now)}</b>${cur ? span([cfg.summary(cur.rows)]) : ''}</div>`) +
+    (cur ? cfg.monthBody(cur) : `<div class="card-sub">No entries yet this month</div>`) + `</div>`;
+  const older = groups.filter(g => g.key < curKey);
+  d3.groups(older, g => g.yr).sort((a,b) => b[0] - a[0]).forEach(([yr, months]) => {
+    const n = months.length;
+    const count = `${n} ${yr === now.getFullYear() ? 'earlier ' : ''}month${n === 1 ? '' : 's'}`;
+    const inner = months.map(g => groupDetails(`${section}:${monthKey(g.yr, g.mo)}`, 'month', fmtMonth(new Date(g.yr, g.mo, 1)),
+      span([cfg.summary(g.rows)]), cfg.monthBody(g))).join('');
+    html += groupDetails(`${section}:${yr}`, 'year', yr, span([count, cfg.summary(months.flatMap(g => g.rows))]), inner);
+  });
+  el.innerHTML = html;
+}
+function pctText(rows){
+  const done = rows.filter(r => !r.planned);
+  return MEDS.map(m => {
+    const vals = done.map(r => r[m.key]).filter(v => v != null);
+    return vals.length ? `${m.label} ${Math.round(100 * vals.filter(Boolean).length / vals.length)}%` : null;
+  }).filter(Boolean).join(' · ');
+}
+function logText(rows){
+  const done = rows.filter(r => !r.planned);
+  const fast = done.filter(r => r.fasting != null).map(r => r.fasting);
+  return `${done.length} day${done.length === 1 ? '' : 's'}${fast.length ? ` · avg fasting ${fmtNum(mean(fast), 0)}` : ''}`;
+}
+document.addEventListener('toggle', e => {
+  const d = e.target;
+  if(!(d instanceof HTMLDetailsElement) || !d.dataset.mkey) return;
+  const s = monthState();
+  // Chrome also fires "toggle" when a month is drawn already open. Saving that would pin the
+  // current month open for good (it should close once the month is over), so it's skipped.
+  if(d.open === (d.dataset.initial === '1') && !(d.dataset.mkey in s)) return;
+  s[d.dataset.mkey] = d.open;
+  try{ localStorage.setItem(MONTH_STATE_KEY, JSON.stringify(s)); } catch(err){}
+}, true);
+
+// ---------- daily log ----------
+function renderLog(){
+  const rows = state.rows.filter(r => MEDS.some(m => r[m.key] != null) || r.fasting != null || r.injection != null);
+  const el = document.getElementById('dailyTable');
+  if(!rows.length){ el.innerHTML = '<div class="empty-note">No entries yet</div>'; return; }
+  const tick = (v, planned) => planned ? '<span class="cb planned" title="planned"></span>'
+    : v === true ? '<span class="cb taken" title="taken"></span>' : v === false ? '<span class="cb missed" title="not taken"></span>' : '—';
+  renderByYear(el, 'log', rows, {
+    summary: logText,
+    monthBody: g => `<div class="scroll-x"><table><thead><tr><th>Date</th>${MEDS.map(m => `<th>${esc(m.label)}</th>`).join('')}<th>${esc(INJECTION.label)} (mg)</th><th>Fasting</th></tr></thead><tbody>` +
+      g.rows.slice().reverse().map(r => `<tr class="${r.planned ? 'planned' : ''}"><td>${fmtDM(r.date)}${r.planned ? ' · planned' : ''}</td>` +
+        MEDS.map(m => `<td>${tick(r[m.key], r.planned)}</td>`).join('') +
+        `<td>${r.injection == null ? '—' : fmtNum(r.injection,2)}</td><td>${fmtNum(r.fasting)}</td></tr>`).join('') +
+      `</tbody></table></div>`,
+  });
+}
+
+function renderInjection(){
+  document.getElementById('injectionTitle').textContent = INJECTION.label + ' dose';
+  const oz = state.rows.filter(r => r.injection != null).map(r => ({d:r.date, v:r.injection, planned:r.planned}));
+  const today = startOfDay(new Date());
+  const end = oz.length ? new Date(Math.max(+oz[oz.length - 1].d, +today)) : today;
+  timeChart(document.getElementById('injectionChart'), {
+    points: oz, domain: [oz.length ? oz[0].d : addDays(today,-30), addDays(end, 3)],
+    height: 170, zero: true, curve: d3.curveStepAfter, stepEnd: true, labelChanges: true,
+    fmt: v => fmtNum(v,2), emptyText: 'No doses recorded',
+    tip: q => `<b>${fmtDMY(q.d)}</b><br>${esc(INJECTION.label)}: <b>${fmtNum(q.v,2)}</b> mg${q.planned ? ' · planned' : ''}`,
+  });
+}
+
+// ---------- adherence ----------
+function renderAdherence(){
+  const rows = state.rows.filter(r => MEDS.some(m => r[m.key] != null));
+  const el = document.getElementById('adherence');
+  if(!rows.length){ el.innerHTML = '<div class="empty-note">No entries yet</div>'; return; }
+  // How many day columns fit at a readable size (at least ~17px a box) on this screen.
+  adhMaxCols = Math.max(7, Math.floor(((el.clientWidth || 320) - 60) / 20));
+  renderByYear(el, 'adh', rows, {summary: pctText, monthBody: adherenceGrid, hideCurrentHead: true});
+}
+
+let adhMaxCols = 16;
+function adherenceGrid(g){
+    const {mo} = g;
+    // Only days that have a row in the sheet get a column; days with no entry are left out.
+    const cols = g.rows.slice().sort((a,b) => a.date - b.date);
+    // A month that won't fit in one row at a readable size (a phone, a full month) is split
+    // into evenly sized stacked rows; on a wide screen it stays one row with bigger boxes.
+    const nRows = Math.max(1, Math.ceil(cols.length / adhMaxCols));
+    const per = Math.max(1, Math.ceil(cols.length / nRows));
+    const chunks = [];
+    for(let i = 0; i < cols.length; i += per) chunks.push(cols.slice(i, i + per));
+    const grids = chunks.map(chunk => {
+      let grid = `<div class="adh-grid" style="grid-template-columns:52px repeat(${per}, minmax(0,30px));"><div></div>`;
+      chunk.forEach(r => { grid += `<div class="dn">${r.date.getDate()}</div>`; });
+      for(let k = chunk.length; k < per; k++) grid += `<div></div>`;
+      MEDS.filter(m => g.rows.some(r => r[m.key] != null)).forEach(m => {
+        grid += `<div class="med" data-med="${esc(m.key)}" data-month="${monthKey(g.yr, g.mo)}" tabindex="0">${esc(m.label)}</div>`;
+        chunk.forEach(r => {
+          const v = r[m.key];
+          const cls = r.planned ? 'planned' : v === true ? 'taken' : v === false ? 'missed' : 'blank';
+          const what = r.planned ? 'planned' : v === true ? 'taken' : v === false ? 'not taken' : 'not filled in';
+          grid += `<div class="cell ${cls}" title="${esc(m.label)} · ${String(r.date.getDate()).padStart(2,'0')}/${String(mo+1).padStart(2,'0')} · ${what}"></div>`;
+        });
+        for(let k = chunk.length; k < per; k++) grid += `<div></div>`;
+      });
+      return grid + `</div>`;
+    });
+    return grids.join('<div style="height:10px"></div>');
+}
+
+// Tooltip on a medicine's name: its uses and benefits. Hover on a computer, tap on a phone
+// (tap again or anywhere else to close).
+// Tile tooltips in the summary row, same style as the medicine ones.
+const TILE_INFO = {
+  injection: {get label(){ return INJECTION.label; }, uses:'Your once-weekly injection. The dose shown is the latest one entered.', benefits:[]},
+  hba1c: {label:'HbA1c', usesLabel:'What it shows', benefitsLabel:'Why it matters',
+    uses:'Your average blood sugar over the last 2–3 months.',
+    benefits:['Below 5.7% is the normal range', '5.7–6.4% is the prediabetes range; 6.5% and above is the diabetes range', 'Many people with diabetes aim for below 7% (your doctor sets your target)']},
+};
+function medTipHtml(label){
+  if(label.dataset.lab){
+    const i = labInfo(label.dataset.lab);
+    return `<div style="white-space:normal; max-width:260px"><b>${esc(label.dataset.lab)}</b> · ${esc(i.name)}` +
+      `<div style="margin-top:4px">${esc(i.what)}</div><div style="margin-top:4px"><b>Why it matters:</b> ${esc(i.why)}</div></div>`;
+  }
+  const m = label.dataset.med ? MEDS.find(x => x.key === label.dataset.med) : TILE_INFO[label.dataset.info];
+  return `<div style="white-space:normal; max-width:250px"><b>${esc(m.label)}</b>` +
+    (m.uses ? `<div style="margin-top:4px"><b>${esc(m.usesLabel || 'Uses')}:</b> ${esc(m.uses)}</div>` : '') +
+    (m.benefits.length ? `<div style="margin-top:4px"><b>${esc(m.benefitsLabel || 'Benefits')}:</b></div><ul style="margin:2px 0 0; padding-left:18px">` +
+      m.benefits.map(b => `<li>${esc(b)}</li>`).join('') + `</ul>` : '') + `</div>`;
+}
+let medTipFor = null;
+const TIP_SEL = '.med[data-med], [data-info], [data-lab]';
+// Hover only for a real mouse: on a phone a tap also fires "over" events, which would open the
+// tooltip and let the tap's own click close it again straight away.
+document.addEventListener('pointerover', e => {
+  if(e.pointerType !== 'mouse') return;
+  const label = e.target.closest && e.target.closest(TIP_SEL);
+  if(label){ medTipFor = label; showTip(medTipHtml(label), e); }
+});
+document.addEventListener('pointerout', e => {
+  if(e.pointerType !== 'mouse') return;
+  if(medTipFor && e.target.closest && e.target.closest(TIP_SEL) === medTipFor && !medTipFor.contains(e.relatedTarget)){ medTipFor = null; hideTip(); }
+});
+document.addEventListener('click', e => {
+  const label = e.target.closest && e.target.closest(TIP_SEL);
+  if(label && medTipFor !== label){ medTipFor = label; showTip(medTipHtml(label), e); }
+  else if(medTipFor){ medTipFor = null; hideTip(); }
+});
+
+// ---------- labs ----------
+// Tier 1: key markers for the current treatment, shown as cards with a trend, in this order.
+const KEY_LABS = [
+  {group:'Diabetes',    tests:['HbA1c', 'Glucose']},
+  {group:'Cholesterol', tests:['LDL cholesterol', 'Non-HDL cholesterol', 'Triglycerides', 'HDL cholesterol', 'Total cholesterol']},
+  {group:'Liver',       tests:['ALT (GPT)', 'AST (GOT)']},
+  {group:'Kidneys',     tests:['eGFR', 'Creatinine', 'Albumin/creatinine ratio']},
+];
+// What each lab test means, shown as a tooltip on its name (hover, or tap on a phone) and in its graph.
+// Keyed by the Test name used in Lab results.xlsx; "Neutrophils %" / "Neutrophils #" share one entry.
+// General information only: the report's own range decides what's normal.
+const LAB_INFO = {
+  'HbA1c': {name:'Glycated hemoglobin', what:'Estimates your average blood sugar over the past 2–3 months, from how much sugar is attached to your red blood cells.', why:'The main test for diagnosing and following diabetes. Higher means blood sugar has been higher on average.'},
+  'Glucose': {name:'Fasting blood sugar', what:'The amount of sugar in your blood at the time of the test, usually after 8+ hours without food.', why:'High fasting sugar is a sign of prediabetes or diabetes. It changes from day to day, so HbA1c gives the longer picture.'},
+  'C-peptide': {name:'Connecting peptide', what:'Released by the pancreas in equal amounts with the insulin it makes.', why:'Shows how much insulin your own body still produces, which helps tell diabetes types apart and guide treatment.'},
+  'Islet cell antibodies': {name:'Pancreas antibodies (GAD65, IA2)', what:'Antibodies against the insulin-making cells of the pancreas.', why:'Positive results point to autoimmune diabetes (type 1 or LADA); negative fits type 2.'},
+  'LDL cholesterol': {name:'"Bad" cholesterol', what:'Cholesterol carried by low-density lipoproteins, which can build up in artery walls.', why:'The main cholesterol target for heart and stroke risk. People with diabetes usually aim lower (the report gives below 70).'},
+  'Non-HDL cholesterol': {name:'Total minus HDL', what:'All the cholesterol in particles that can clog arteries (LDL plus others).', why:'A good overall measure of heart risk, especially when triglycerides are high.'},
+  'Triglycerides': {name:'Blood fats', what:'The main type of fat in the blood, from food and from extra calories the body stores.', why:'High levels add to heart risk and often go with high blood sugar, alcohol or extra weight.'},
+  'HDL cholesterol': {name:'"Good" cholesterol', what:'Cholesterol carried by high-density lipoproteins, which take cholesterol away from the arteries.', why:'Higher is better; low HDL adds to heart risk. Exercise and weight loss tend to raise it.'},
+  'Total cholesterol': {name:'All cholesterol', what:'The sum of all cholesterol in the blood (LDL, HDL and others).', why:'A general screen; LDL and non-HDL say more about heart risk.'},
+  'ALT (GPT)': {name:'Alanine aminotransferase', what:'A liver enzyme that leaks into the blood when liver cells are irritated or damaged.', why:'Raised levels often come from fatty liver (common with diabetes and extra weight), alcohol, medicines or hepatitis.'},
+  'AST (GOT)': {name:'Aspartate aminotransferase', what:'An enzyme found in the liver, heart and muscles.', why:'Raised with liver irritation, and briefly after hard exercise or muscle injury. Read together with ALT.'},
+  'Alkaline phosphatase': {name:'ALP', what:'An enzyme from the liver\'s bile ducts and from bone.', why:'High levels can point to blocked bile flow or to bone conditions.'},
+  'Albumin': {name:'Blood albumin', what:'The main protein in the blood, made by the liver.', why:'Reflects liver function and nutrition; low levels can come from liver or kidney disease or poor nutrition.'},
+  'Total protein': {name:'Total blood protein', what:'All proteins in the blood: albumin plus globulins such as antibodies.', why:'Abnormal levels can point to liver, kidney or immune conditions, or to dehydration.'},
+  'Bilirubin': {name:'Total bilirubin', what:'A yellow pigment from the normal breakdown of red blood cells, cleared by the liver.', why:'High levels can yellow the skin and eyes and may point to liver or bile duct problems; mild rises are often harmless.'},
+  'eGFR': {name:'Estimated glomerular filtration rate', what:'An estimate of how well your kidneys filter the blood, calculated from creatinine, age and sex.', why:'Above 60 is usually fine; lower values mean reduced kidney function. Diabetes can harm the kidneys, so it\'s checked regularly.'},
+  'Creatinine': {name:'Blood creatinine', what:'A waste product from muscles that the kidneys remove.', why:'Higher levels can mean the kidneys filter less well. It also depends on muscle mass and how much you drink.'},
+  'Urea': {name:'Blood urea', what:'A waste product from breaking down protein, removed by the kidneys.', why:'High with dehydration, a high-protein diet or reduced kidney function.'},
+  'Albumin/creatinine ratio': {name:'Urine ACR (microalbumin)', what:'How much albumin protein leaks into the urine, adjusted for how concentrated the urine is.', why:'An early sign of kidney damage from diabetes or high blood pressure, often before eGFR drops.'},
+  'Vitamin D': {name:'25-hydroxy vitamin D', what:'The stored form of vitamin D, made in the skin from sunlight and taken in from food or supplements.', why:'Needed for bones, muscles and immunity. Low levels are common and are treated with supplements.'},
+  'Ferritin': {name:'Iron stores', what:'A protein that stores iron; its level reflects the body\'s iron reserves.', why:'Low means iron deficiency; high can come from inflammation, fatty liver, alcohol or iron overload.'},
+  'Vitamin B12': {name:'Cobalamin', what:'A vitamin needed for nerves and for making red blood cells.', why:'Low levels can cause anemia and nerve symptoms. Some diabetes medicines can lower B12 over time.'},
+  'Iron': {name:'Serum iron', what:'The amount of iron circulating in the blood right now.', why:'Varies during the day; read together with ferritin to judge iron status.'},
+  'Folic acid': {name:'Folate (vitamin B9)', what:'A B vitamin needed to make red blood cells and DNA.', why:'Low levels can cause anemia. It comes mainly from leafy greens, legumes and fortified foods.'},
+  'TSH': {name:'Thyroid-stimulating hormone', what:'A hormone from the pituitary gland that tells the thyroid how hard to work.', why:'High TSH suggests an underactive thyroid; low suggests an overactive one.'},
+  'Lp(a)': {name:'Lipoprotein(a)', what:'A cholesterol particle whose level is mostly set by your genes.', why:'High levels add to heart and stroke risk. It is usually measured once in a lifetime.'},
+  'Potassium': {name:'K+', what:'A mineral that controls nerve signals, muscles and heart rhythm.', why:'Both high and low levels can affect the heart; the kidneys and some medicines influence it.'},
+  'Sodium': {name:'Na+', what:'The main salt in the blood, which keeps the body\'s fluid balance.', why:'Abnormal levels usually reflect fluid balance, kidney function or medicines.'},
+  'Calcium': {name:'Blood calcium', what:'A mineral for bones, muscles, nerves and the heart.', why:'Controlled by parathyroid hormone and vitamin D; abnormal levels need checking.'},
+  'Phosphorus': {name:'Phosphate', what:'A mineral that works with calcium in bones and in energy use.', why:'Kidney function and diet affect it.'},
+  'Magnesium': {name:'Blood magnesium', what:'A mineral for muscles, nerves, heart rhythm and blood sugar control.', why:'Low levels are fairly common with diabetes, some medicines and alcohol.'},
+  'WBC': {name:'White blood cells', what:'The cells that fight infection.', why:'High often means infection or inflammation; low can mean a weaker immune defence.'},
+  'RBC': {name:'Red blood cells', what:'The cells that carry oxygen around the body.', why:'Low suggests anemia; high can come from dehydration, smoking or other causes.'},
+  'Hemoglobin': {name:'Hb', what:'The oxygen-carrying protein inside red blood cells.', why:'Low means anemia; high can come from dehydration, smoking or other causes.'},
+  'Hematocrit': {name:'HCT', what:'The share of your blood volume made up of red blood cells.', why:'Moves together with hemoglobin; high can reflect dehydration.'},
+  'MCV': {name:'Mean cell volume', what:'The average size of your red blood cells.', why:'Small cells suggest iron deficiency; large cells suggest low B12 or folate, or alcohol.'},
+  'MCH': {name:'Mean cell hemoglobin', what:'The average amount of hemoglobin in each red blood cell.', why:'Helps classify anemia, together with MCV.'},
+  'MCHC': {name:'Mean cell hemoglobin concentration', what:'How concentrated the hemoglobin is inside red blood cells.', why:'Helps classify anemia; it is low in iron deficiency.'},
+  'RDW': {name:'Red cell distribution width', what:'How much your red blood cells vary in size.', why:'High can be an early sign of iron, B12 or folate deficiency.'},
+  'Platelets': {name:'PLT', what:'Small cell fragments that help the blood clot.', why:'Low raises bleeding risk; high can follow inflammation or iron deficiency.'},
+  'MPV': {name:'Mean platelet volume', what:'The average size of your platelets.', why:'Read together with the platelet count; larger platelets are usually younger.'},
+  'Neutrophils': {name:'A type of white blood cell', what:'The most common white blood cells, first to respond to bacterial infection.', why:'High with bacterial infection or stress; low with some viral infections or medicines.'},
+  'Lymphocytes': {name:'A type of white blood cell', what:'White cells that fight viruses and make antibodies (T and B cells).', why:'High with viral infections; low with stress or some medicines.'},
+  'Monocytes': {name:'A type of white blood cell', what:'White cells that clean up germs and dead cells.', why:'Often up while recovering from an infection or with long-term inflammation.'},
+  'Eosinophils': {name:'A type of white blood cell', what:'White cells involved in allergies and in fighting parasites.', why:'High with allergies, asthma or parasites.'},
+  'Basophils': {name:'A type of white blood cell', what:'The rarest white cells, involved in allergic reactions.', why:'Rarely meaningful on their own.'},
+  'Glucose (urine)': {name:'Sugar in the urine', what:'Sugar that spills from the blood into the urine.', why:'Appears when blood sugar is high, and is expected with diabetes medicines that work by removing sugar through the urine.'},
+  'Ketones (urine)': {name:'Fat-breakdown products', what:'Made when the body burns fat instead of sugar for energy.', why:'Can appear with fasting or low-carb eating. High levels with illness or high sugar can be dangerous (ketoacidosis), and some diabetes medicines raise this risk.'},
+  'pH (urine)': {name:'Urine acidity', what:'How acidic or alkaline the urine is.', why:'Mostly reflects diet; very acidic urine favours some kidney stones.'},
+  'Protein (urine)': {name:'Urine protein (dipstick)', what:'Protein leaking into the urine.', why:'Normally negative; positive can point to kidney damage. The albumin/creatinine ratio is more sensitive.'},
+  'Nitrite (urine)': {name:'Nitrite', what:'A substance made by certain bacteria in the urine.', why:'Positive suggests a urinary tract infection.'},
+  'Leucocytes (urine)': {name:'White cells in the urine', what:'White blood cells in the urine.', why:'Positive suggests infection or inflammation of the urinary tract.'},
+  'Erythrocytes (urine)': {name:'Blood in the urine', what:'Red blood cells in the urine.', why:'Can come from infection, stones, hard exercise or other causes; worth checking if it persists.'},
+  'Bilirubin (urine)': {name:'Bilirubin in the urine', what:'Bilirubin, which is normally absent from urine.', why:'Positive can point to liver or bile duct problems.'},
+  'Urobilinogen (urine)': {name:'Urobilinogen', what:'A breakdown product of bilirubin, made in the gut.', why:'Normal amounts are expected; abnormal levels can point to liver problems or red cell breakdown.'},
+};
+// The entry for a test name; the "%" / "#" white-cell variants share one entry with a line on which is which.
+function labInfo(test){
+  if(LAB_INFO[test]) return LAB_INFO[test];
+  const m = / ([%#])$/.exec(test), base = m && LAB_INFO[test.slice(0, -2)];
+  if(!base) return null;
+  return Object.assign({}, base, {what: base.what + (m[1] === '%' ? ' Shown here as a share of all white cells.' : ' Shown here as the actual count.')});
+}
+// A test name with its tooltip when there's an entry for it.
+function labName(test, cls){
+  return labInfo(test) ? `<span class="has-tip${cls ? ' ' + cls : ''}" data-lab="${esc(test)}" tabindex="0">${esc(test)}</span>`
+    : `<span${cls ? ` class="${cls}"` : ''}>${esc(test)}</span>`;
+}
+
+// Tier 3: routine panels summarised as one line each ("all in range"), full table on demand.
+const SUMMARY_GROUPS = ['Blood count', 'Electrolytes & minerals', 'Urine'];
+
+// Labs tab columns: Date | Group | Test | Value | Unit | Low | High | Note. Each imported file brings
+// its own header row, so repeated headers are skipped. Dates may come back as yyyy-mm-dd or dd/mm/yyyy.
+function parseLabDate(s){
+  s = String(s || '').trim();
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
+  if(m) return new Date(+m[1], +m[2] - 1, +m[3]);
+  m = /^(\d{1,2})[\/.](\d{1,2})[\/.](\d{2,4})$/.exec(s);
+  if(m) return new Date(+m[3] < 100 ? 2000 + +m[3] : +m[3], +m[2] - 1, +m[1]);
+  return null;
+}
+function parseLabsTab(csv){
+  const grid = Papa.parse(csv.trim(), {skipEmptyLines:true}).data;
+  const out = [];
+  // Tabs saved by "Add lab report" carry the Drive link to the report's PDF in J2.
+  const link = /^https:\/\/(drive|docs)\.google\.com\//.test((grid[1] || [])[9] || '') ? grid[1][9] : '';
+  grid.forEach(r => {
+    const date = parseLabDate(r[0]);
+    const test = String(r[2] || '').trim();
+    if(!date || !test) return;
+    const raw = String(r[3] == null ? '' : r[3]).trim();
+    const num = parseFloat(raw.replace(/[<>,\s]/g, ''));
+    out.push({date, group: String(r[1] || '').trim() || 'Other', test, raw,
+      num: isNaN(num) ? null : num, op: /^</.test(raw) ? '<' : /^>/.test(raw) ? '>' : '',
+      unit: String(r[4] || '').trim(), low: toNum(r[5]), high: toNum(r[6]), note: String(r[7] || '').trim(), link});
+  });
+  return out.sort((a,b) => a.date - b.date);
+}
+
+// 'ok' | 'high' | 'low' | null (no range, or no value)
+function labStatus(x){
+  if(x.num == null) return /^(negative|normal)$/i.test(x.raw) ? 'ok' : null;
+  if(x.low == null && x.high == null) return null;
+  const v = x.op === '<' ? x.num - 1e-9 : x.op === '>' ? x.num + 1e-9 : x.num;
+  if(x.high != null && v > x.high) return 'high';
+  if(x.low != null && v < x.low) return 'low';
+  return 'ok';
+}
+function labRange(x){
+  if(x.low != null && x.high != null) return x.low === 0 ? `below ${fmtNum(x.high)}` : `${fmtNum(x.low)}–${fmtNum(x.high)}`;
+  if(x.high != null) return `below ${fmtNum(x.high)}`;
+  if(x.low != null) return `above ${fmtNum(x.low)}`;
+  return '';
+}
+const STATUS_TXT = {ok:'✓ In range', high:'▲ High', low:'▼ Low'};
+function chip(st){ return st ? `<span class="chip ${st}">${STATUS_TXT[st]}</span>` : ''; }
+function labValue(x){ return x.raw === '' ? '—' : esc(x.raw); }
+
+function labSpark(series){
+  const pts = series.filter(s => s.num != null);
+  if(pts.length < 2) return '';
+  const W = 96, H = 30, pad = 4;
+  const xs = d3.scaleTime().domain(d3.extent(pts, p => p.date)).range([pad, W - pad]);
+  const [lo, hi] = d3.extent(pts, p => p.num);
+  const ys = d3.scaleLinear().domain(lo === hi ? [lo - 1, hi + 1] : [lo, hi]).range([H - pad, pad]);
+  const line = d3.line().x(p => xs(p.date)).y(p => ys(p.num))(pts);
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">` +
+    `<path d="${line}" fill="none" stroke="var(--series-1)" stroke-width="2"/>` +
+    pts.map((p, i) => `<circle cx="${xs(p.date)}" cy="${ys(p.num)}" r="${i === pts.length - 1 ? 4 : 3}" fill="var(--series-1)" stroke="var(--surface)" stroke-width="1.5"/>`).join('') + `</svg>`;
+}
+
+function renderLabs(){
+  if(!state.labs || !state.labs.length) return renderLabsLegacy();
+  const el = document.getElementById('labs');
+  const byTest = d3.group(state.labs, x => x.test);
+  const used = new Set();
+  // "Out of range" filter: only tests whose latest result is High or Low.
+  const onlyOut = labFilterValue() === 'out';
+  const isOff = x => { const s = labStatus(x); return s === 'high' || s === 'low'; };
+  const latestOf = t => byTest.get(t)[byTest.get(t).length - 1];
+  document.querySelectorAll('#labFilter button').forEach(b => b.classList.toggle('on', b.dataset.f === (onlyOut ? 'out' : 'all')));
+
+  // Tier 1: cards
+  let html = KEY_LABS.map(g => {
+    g.tests.forEach(t => { if(byTest.has(t)) used.add(t); });
+    const cards = g.tests.filter(t => byTest.has(t) && (!onlyOut || isOff(latestOf(t)))).map(t => {
+      const series = byTest.get(t);
+      const latest = series[series.length - 1];
+      const prev = series.slice(0, -1).filter(s => s.num != null).pop();
+      let change = '';
+      if(prev && latest.num != null){
+        const d = latest.num - prev.num;
+        const ad = Math.abs(d), dp = ad < 1 ? 2 : ad < 10 ? 1 : 0;
+        change = d === 0 ? `same as ${fmtDM(prev.date)}` : `${d > 0 ? '▲' : '▼'} ${fmtNum(ad, dp)} from ${esc(prev.raw)} on ${fmtDM(prev.date)}`;
+      } else if(series.length > 1 && latest.num != null){
+        change = `first result (not measured on ${fmtDM(series[0].date)})`;
+      }
+      const note = latest.note ? ` title="${esc(latest.note)}"` : '';
+      return `<div class="lab-card${isOff(latest) ? ' off' : ''}" data-test="${esc(t)}" tabindex="0"${note}><div class="lab-top">${labName(t, 'lab-name')}${chip(labStatus(latest))}</div>` +
+        `<div class="lab-mid"><span class="lab-val">${labValue(latest)} <small>${esc(latest.unit)}</small></span>${labSpark(series)}</div>` +
+        `<div class="lab-sub">${change ? change + ' · ' : ''}${fmtDMY(latest.date)}${labRange(latest) ? ` · ${latest.low != null && latest.high != null ? 'normal' : 'target'} ${labRange(latest)}` : ''}</div></div>`;
+    }).join('');
+    return cards ? `<h3 class="lab-group">${esc(g.group)}</h3><div class="lab-cards">${cards}</div>` : '';
+  }).join('');
+
+  // Tier 2: other tests, latest value each
+  const others = [...byTest.keys()].filter(t => !used.has(t) && !SUMMARY_GROUPS.includes(byTest.get(t)[0].group) && (!onlyOut || isOff(latestOf(t))));
+  if(others.length){
+    html += `<h3 class="lab-group">Other tests</h3><div class="scroll-x"><table class="lab-table"><thead><tr><th>Test</th><th>Result</th><th>Status</th><th>Normal</th><th>Date</th></tr></thead><tbody>` +
+      others.map(t => { const x = byTest.get(t)[byTest.get(t).length - 1];
+        return `<tr data-test="${esc(t)}"${x.note ? ` title="${esc(x.note)}"` : ''}><td>${labName(t)}</td><td>${labValue(x)} <span class="muted">${esc(x.unit)}</span></td><td>${chip(labStatus(x))}</td><td class="muted">${labRange(x)}</td><td>${fmtDM(x.date)}</td></tr>`; }).join('') +
+      `</tbody></table></div>`;
+  }
+
+  // Tier 3: one summary line per routine panel, full table behind "Show all"
+  const dates = [...new Set(state.labs.map(x => +x.date))].sort((a,b) => a - b).map(d => new Date(d));
+  SUMMARY_GROUPS.forEach(grp => {
+    const tests = [...byTest.keys()].filter(t => byTest.get(t)[0].group === grp);
+    if(!tests.length) return;
+    const latestDate = new Date(Math.max(...tests.map(t => +byTest.get(t)[byTest.get(t).length - 1].date)));
+    const latest = tests.map(t => byTest.get(t)[byTest.get(t).length - 1]).filter(x => +x.date === +latestDate);
+    const off = latest.filter(isOff);
+    if(onlyOut && !off.length) return;
+    const rowsFor = onlyOut ? tests.filter(t => isOff(latestOf(t))) : tests;
+    const line = off.length
+      ? `<span class="chip high">${off.length} out of range</span> ${off.map(x => `${esc(x.test)} ${labValue(x)} (${labStatus(x)})`).join(', ')}`
+      : `<span class="chip ok">✓ All in range</span>`;
+    const cols = dates.filter(d => tests.some(t => byTest.get(t).some(x => +x.date === +d)));
+    const table = `<div class="scroll-x"><table class="lab-table"><thead><tr><th>Test</th>${cols.map(d => `<th>${fmtDM(d)}</th>`).join('')}<th>Normal</th></tr></thead><tbody>` +
+      rowsFor.map(t => { const s = byTest.get(t);
+        return `<tr data-test="${esc(t)}"><td>${labName(t)}</td>${cols.map(d => { const x = s.find(y => +y.date === +d);
+          return `<td class="${x ? 'st-' + (labStatus(x) || 'none') : ''}">${x ? labValue(x) : ''}</td>`; }).join('')}<td class="muted">${labRange(s[s.length - 1])}</td></tr>`; }).join('') +
+      `</tbody></table></div>`;
+    html += `<details class="lab-panel"><summary><b>${esc(grp)}</b> <span class="muted">· ${latest.length} test${latest.length === 1 ? '' : 's'} on ${fmtDM(latestDate)}</span> ${line}</summary>${table}</details>`;
+  });
+
+  // One entry per report date, newest first (the PDFs themselves stay in the folder on the PC).
+  const reports = [...new Set(state.labs.map(x => +x.date))].sort((a,b) => b - a).map(d => fmtDMY(new Date(d)));
+  if(onlyOut && !/lab-card|<tr|lab-panel/.test(html)) html = `<div class="empty-note"><span class="chip ok">✓ All in range</span> Every latest result is within its normal range.</div>`;
+  html += `<div class="lab-links">Reports: ${reports.join(' · ')}</div>`;
+
+  el.innerHTML = html;
+}
+
+// Double-click (or Enter on a focused card) opens one test's results over time, with its normal range shaded.
+function openLabChart(test){
+  const series = (state.labs || []).filter(x => x.test === test);
+  if(!series.length) return;
+  const latest = series[series.length - 1];
+  const range = labRange(latest);
+  fx('labChartTitle').textContent = test + (latest.unit && !test.endsWith(latest.unit) ? ` (${latest.unit})` : '');
+  fx('labChartSub').textContent = `${series.length} result${series.length === 1 ? '' : 's'}` +
+    (range ? ` · ${latest.low != null && latest.high != null ? 'normal' : 'target'} ${range} (shaded)` : '');
+  const info = labInfo(test);
+  fx('labChartInfo').innerHTML = info ? `<b>${esc(info.name)}.</b> ${esc(info.what)} ${esc(info.why)}` : '';
+  fx('labChartInfo').style.display = info ? '' : 'none';
+  fx('labChartTable').innerHTML = `<thead><tr><th>Date</th><th>Result</th><th>Status</th></tr></thead><tbody>` +
+    series.slice().reverse().map(x => `<tr><td>${fmtDMY(x.date)}</td><td>${labValue(x)} <span class="muted">${esc(x.unit)}</span></td><td>${chip(labStatus(x))}</td></tr>`).join('') + `</tbody>`;
+  labChartModal.classList.add('open');   // open first, so the chart can measure its width
+
+  const pts = series.filter(x => x.num != null).map(x => ({d: x.date, v: x.num, x}));
+  let domain = pts.length ? d3.extent(pts, p => p.d) : [new Date(), new Date()];
+  if(+domain[0] === +domain[1]) domain = [addDays(domain[0], -30), addDays(domain[1], 30)];   // one result: centre it
+  // A one-sided target shades its whole good side, to the edge of the plot, even when every result is on
+  // the wrong side (HDL "above 40", all results below 40). `reach` only makes room for that side on the axis.
+  const vs = pts.map(p => p.v), lo = latest.low, hi = latest.high, bound = lo != null ? lo : hi;
+  const reach = vs.length ? Math.max(Math.max(bound, ...vs) - Math.min(bound, ...vs), Math.abs(bound) * 0.2) * 0.5 : 0;
+  const band = lo == null && hi == null ? null
+    : lo != null && hi != null ? [lo, hi]
+    : lo != null ? [lo, Math.max(lo, ...vs) + reach]
+    : [Math.max(Math.min(hi, ...vs) - reach, Math.min(0, ...vs)), hi];   // never below 0 for positive results
+  timeChart(fx('labChart'), {
+    points: pts, domain, band, bandOpen: lo != null && hi == null ? 'up' : hi != null && lo == null ? 'down' : null, height: 260, curve: d3.curveLinear, emptyText: 'No numeric results to plot',
+    labelChanges: true, fmt: (v, p) => p.x.raw,   // as reported, e.g. ">10" rather than 10
+    tip: q => { const st = labStatus(q.x); return `<b>${fmtDMY(q.d)}</b><br>${esc(test)}: <b>${labValue(q.x)}</b> ${esc(q.x.unit)}${st ? ' · ' + STATUS_TXT[st] : ''}`; },
+  });
+}
+// (fx is declared further down, so this top-level wiring uses getElementById directly.)
+const labChartModal = document.getElementById('labChartModal');
+function closeLabChart(){ labChartModal.classList.remove('open'); hideTip(); }
+document.getElementById('labChartClose').addEventListener('click', closeLabChart);
+labChartModal.addEventListener('click', e => { if(e.target === labChartModal) closeLabChart(); });
+// Escape closes the open dialog, through its own Close / Cancel button.
+document.addEventListener('keydown', e => {
+  if(e.key !== 'Escape') return;
+  const id = ['labChart', 'entry', 'rem', 'med', 'lab'].find(x => document.getElementById(x + 'Modal').classList.contains('open'));
+  if(id) document.getElementById({labChart: 'labChartClose', entry: 'entryCancel', rem: 'remCancel', med: 'medClose', lab: 'labCancel'}[id]).click();
+});
+document.getElementById('labs').addEventListener('dblclick', e => { const el = e.target.closest('[data-test]'); if(el){ e.preventDefault(); openLabChart(el.dataset.test); } });
+document.getElementById('labs').addEventListener('keydown', e => { const el = e.target.closest('.lab-card[data-test]'); if(el && e.key === 'Enter') openLabChart(el.dataset.test); });
+
+// All / Out of range, remembered on this device.
+function labFilterValue(){ try{ return localStorage.getItem('mt_labFilter') === 'out' ? 'out' : 'all'; } catch(e){ return 'all'; } }
+document.querySelectorAll('#labFilter button').forEach(b => b.addEventListener('click', () => {
+  try{ localStorage.setItem('mt_labFilter', b.dataset.f); } catch(e){}
+  renderLabs();
+}));
+
+// Before the Labs tab exists: the four lab columns in the year tab.
+function renderLabsLegacy(){
+  const entries = [];
+  if(state.baseline) entries.push({label:'Baseline', r:state.baseline});
+  past().filter(r => LABS.some(l => r[l.key] != null)).forEach(r => entries.push({label: fmtDMY(r.date), r}));
+  if(!entries.length){ document.getElementById('labs').innerHTML = '<div class="empty-note">No lab results yet</div>'; return; }
+  const head = `<tr><th>Test</th>${entries.map(e => `<th>${esc(e.label)}</th>`).join('')}<th>Change</th></tr>`;
+  const body = LABS.map(l => {
+    const vals = entries.map(e => e.r[l.key]);
+    const known = vals.filter(v => v != null);
+    let change = '—';
+    if(known.length >= 2){
+      const a = known[0], b = known[known.length - 1], d = b - a;
+      const pctTxt = a ? ` (${d > 0 ? '+' : ''}${fmtNum(100 * d / a, 0)}%)` : '';
+      // For all four tests here a lower value is the better direction.
+      change = d === 0 ? '0' : `<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${fmtNum(Math.abs(d))}${pctTxt}</span>`;
+    }
+    return `<tr><td>${l.label} <span style="color:var(--muted)">${l.unit}</span></td>${vals.map(v => `<td>${fmtNum(v)}</td>`).join('')}<td>${change}</td></tr>`;
+  }).join('');
+  document.getElementById('labs').innerHTML = `<table><thead>${head}</thead><tbody>${body}</tbody></table>`;
+}
+
+function renderAll(){
+  renderToday();
+  renderTiles();
+  renderDaily();
+  renderInjection();
+  renderAdherence();
+  renderLabs();
+}
+
+// ---------- refresh ----------
+function setStatus(text, isErr){
+  const el = document.getElementById('status');
+  el.textContent = text;
+  el.classList.toggle('err', !!isErr);
+}
+
+let refreshing = false;
+async function refresh(){
+  if(refreshing || !document.body.classList.contains('mt-unlocked')) return;
+  refreshing = true;
+  setStatus('Loading…');
+  try{
+    const tabs = await loadAllTabs();
+    buildState(tabs);
+    renderAll();
+    // An entry form opened from older data shows the new values, unless something was already typed in it.
+    if(entryModal.classList.contains('open') && JSON.stringify(entryVals()) === JSON.stringify(entryBase)) fillEntryForm();
+    try{ localStorage.setItem(SNAPSHOT_KEY, JSON.stringify({savedAt: Date.now(), tabs})); } catch(e){}
+    setStatus('Updated ' + d3.timeFormat('%H:%M')(new Date()) + (state.labsStale ? ' · lab results not refreshed' : ''));
+    // New or changed tabs of Lab results.xlsx in the lab folder go to the Lab results sheet.
+    if(state.labsSheetTabs) setTimeout(() => syncLabFolder(false), 0);
+  } catch(e){
+    setStatus(e.message || 'Could not load data', true);
+  } finally {
+    refreshing = false;
+  }
+}
+
+// After a write: a refresh already running may have read the sheet before it, so wait for that one and load again.
+async function refreshAfterWrite(){
+  while(refreshing) await new Promise(r => setTimeout(r, 200));
+  await refresh();
+}
+
+function loadSnapshot(){
+  try{
+    const snap = JSON.parse(localStorage.getItem(SNAPSHOT_KEY) || 'null');
+    if(!snap || !snap.tabs) return;
+    buildState(snap.tabs);
+    renderAll();
+    setStatus('Showing saved data from ' + d3.timeFormat('%d/%m %H:%M')(new Date(snap.savedAt)));
+  } catch(e){
+    try{ localStorage.removeItem(SNAPSHOT_KEY); } catch(_){}
+  }
+}
+
+// ---------- add / edit entry ----------
+// Saving goes through the proxy's write endpoint, which verifies the same ID token as every read.
+// It updates the row for that date if one exists (e.g. a pre-filled injection day), otherwise inserts
+// a new row in date order under the right month heading, creating the heading for a new month.
+const ENTRY_URL = PROXY_BASE_URL + '/medtracker/entry';
+const entryModal = document.getElementById('entryModal');
+const fx = id => document.getElementById(id);
+function toIsoDate(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+function numOrEmpty(v){ return v == null ? '' : String(v); }
+// Date boxes show and accept dd/mm/yyyy (a native date picker would follow the phone's locale instead).
+function dateIso(id){ const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(fx(id).value.trim()); if(!m) return ''; const iso = `${m[3]}-${m[2]}-${m[1]}`; const d = new Date(iso + 'T00:00'); return d.getDate() == +m[1] && d.getMonth() + 1 == +m[2] ? iso : ''; }
+function setDate(id, iso){ fx(id).value = iso ? `${iso.slice(8)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : ''; }
+
+// What the form holds now, and what it held when it was filled: only the difference is the user's own edit.
+let entryBase = {};
+function entryVals(){
+  const num = id => { const v = fx(id).value.trim(); return v === '' ? null : +v; };
+  const vals = {injection: num('fInjection'), fasting: num('fFasting')};
+  fx('fChecks').querySelectorAll('[data-med]').forEach(c => { vals[c.dataset.med] = c.checked; });
+  return vals;
+}
+// The date's row as it is in the sheet right now (null = no row yet).
+async function currentRow(iso){
+  const year = iso.slice(0, 4);
+  if(state.years && !state.years.includes(year)) return null;   // no tab for that year yet
+  const csv = await (await fetchViaProxy(proxyUrl(year))).text();
+  return parseTab(csv, year).rows.find(r => toIsoDate(r.date) === iso) || null;
+}
+function fillEntryForm(){
+  fx('injectionLabel').textContent = INJECTION.label + ' (mg)';
+  const iso = dateIso('fDate');
+  const existing = state.rows.find(r => toIsoDate(r.date) === iso);
+  fx('entryHint').textContent = existing
+    ? 'This date already has a row. Saving updates it.'
+    : 'No row for this date yet. Saving adds one.';
+  fx('fChecks').innerHTML = activeMeds().map(m => `<label><input type="checkbox" data-med="${esc(m.key)}"${existing && existing[m.key] ? ' checked' : ''}> ${esc(m.label)}</label>`).join('');
+  fx('fInjection').value = numOrEmpty(existing && existing.injection);
+  fx('fFasting').value = numOrEmpty(existing && existing.fasting);
+  entryBase = entryVals();
+}
+function openEntry(){
+  setDate('fDate', toIsoDate(new Date()));
+  fx('entryError').textContent = '';
+  fillEntryForm();
+  entryModal.classList.add('open');
+  history.pushState({mtModal: true}, '');
+}
+function closeEntry(fromPop){
+  if(!entryModal.classList.contains('open')) return;
+  entryModal.classList.remove('open');
+  if(!fromPop && history.state && history.state.mtModal) history.back();
+}
+// The phone's Back button closes the window instead of leaving the app.
+window.addEventListener('popstate', () => closeEntry(true));
+
+async function saveEntry(ev){
+  ev.preventDefault();
+  const vals = entryVals(), base = entryBase;
+  const body = Object.assign({sheetId: SHEET_ID, date: dateIso('fDate')}, vals);
+  if(!body.date){ fx('entryError').textContent = 'Enter the date as dd/mm/yyyy.'; return; }
+  const btn = fx('entrySave');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  fx('entryError').textContent = '';
+  try{
+    // The form may have been filled from older data: whatever wasn't edited here keeps the sheet's current value.
+    const row = await currentRow(body.date);
+    if(!INJECTION.key) throw new Error('the weekly injection column (mg) wasn\'t found in the sheet');
+    if(row) Object.keys(vals).forEach(k => { if(vals[k] === base[k]) body[k] = row[k]; });
+    body[INJECTION.key] = body.injection; delete body.injection;
+    const res = await fetch(ENTRY_URL, {
+      method: 'POST', cache: 'no-store',
+      headers: {'Content-Type':'application/json', Authorization: 'Bearer ' + (localStorage.getItem(TOKEN_KEY) || '')},
+      body: JSON.stringify(body),
+    });
+    if(res.status === 401){ fx('entryError').textContent = 'Session expired — sign out and sign in again.'; return; }
+    if(res.status === 404){ fx('entryError').textContent = 'Saving isn\'t set up on the proxy yet.'; return; }
+    if(!res.ok){
+      let err = '';
+      try{ const t = await res.text(); try{ err = JSON.parse(t).error || t; } catch(e){ err = t; } } catch(e){}
+      // A proxy without the write route hands the POST to its read handler, which wants ?sheetId= in the URL.
+      fx('entryError').textContent = /missing sheetid/i.test(err)
+        ? 'Saving isn\'t set up on the proxy yet.'
+        : 'Save failed (' + res.status + ')' + (err ? ': ' + String(err).slice(0, 120) : '');
+      return;
+    }
+    closeEntry();
+    setStatus('Saved ' + fmtDM(new Date(body.date + 'T00:00')));
+    refreshAfterWrite();
+    reportTaken(body);
+  } catch(e){
+    fx('entryError').textContent = 'Could not save: ' + e.message;
+  } finally {
+    btn.disabled = false; btn.textContent = 'Save';
+  }
+}
+// Tells the reminder module which medicines are ticked for a day, and whether an injection dose and a fasting
+// reading were entered (yes/no only, never the values), so it skips those reminders.
+// Best effort: a failure only means a reminder may still go out.
+async function reportTaken(body){
+  try{
+    await fetch(PROXY_BASE_URL + '/medtracker/reminders/taken', {
+      method: 'POST', cache: 'no-store',
+      headers: {'Content-Type':'application/json', Authorization: 'Bearer ' + (localStorage.getItem(TOKEN_KEY) || '')},
+      body: JSON.stringify(Object.assign({sheetId: SHEET_ID, date: body.date, [INJECTION.key]: body[INJECTION.key] != null, fasting: body.fasting != null},
+        Object.fromEntries(activeMeds().filter(m => typeof body[m.key] === 'boolean').map(m => [m.key, body[m.key]])))),
+    });
+  } catch(e){}
+}
+fx('addBtn').addEventListener('click', openEntry);
+fx('navAdd').addEventListener('click', openEntry);
+
+// ---------- reminders ----------
+// Push notifications at fixed times, sent by the proxy (medtracker-reminders.js) to every phone that
+// turned them on here. Purely time-based: they don't look at the sheet. sw.js shows them.
+const REM_LABELS = {
+  morning: ['Morning', 'Every day'],
+  evening: ['Evening', 'Every day'],
+  fasting: ['Fasting sugar', 'Weekly measurement'],
+};
+// Any other reminder is the weekly injection's.
+const remLabel = id => REM_LABELS[id] || [INJECTION.label, 'Weekly injection'];
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const pushSupported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+let remConfig = null;
+function b64ToBytes(b64){
+  const s = atob((b64 + '='.repeat((4 - b64.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(s, c => c.charCodeAt(0));
+}
+// The service worker that shows the notifications (sw.js); registered here if the page hasn't yet,
+// and never waited on for more than a few seconds.
+async function pushRegistration(){
+  if(!pushSupported) throw new Error('This browser can\'t show reminders.');
+  const reg = (await navigator.serviceWorker.getRegistration()) || (await navigator.serviceWorker.register('sw.js'));
+  return Promise.race([navigator.serviceWorker.ready.then(() => reg),
+    new Promise((_, rej) => setTimeout(() => rej(new Error('The app\'s background service isn\'t ready. Reload and try again.')), 8000))]);
+}
+async function currentSubscription(){
+  if(!pushSupported) return null;
+  return (await pushRegistration()).pushManager.getSubscription();
+}
+async function showRemState(){
+  const sub = await currentSubscription().catch(() => null);
+  const on = !!sub && Notification.permission === 'granted';
+  fx('remState').textContent = !pushSupported ? 'This browser can\'t show reminders. Use the installed app on your phone.'
+    : Notification.permission === 'denied' ? 'Notifications are blocked for MedTracker. Allow them in the phone\'s app settings.'
+    : on ? '✓ Reminders are on for this device' : 'Reminders are off on this device';
+  fx('remState').parentElement.classList.toggle('on', on);
+  fx('remEnable').style.display = pushSupported && !on && Notification.permission !== 'denied' ? '' : 'none';
+  fx('remTest').style.display = on ? '' : 'none';
+}
+// The next time a reminder will fire (its saved time and weekday, phone's clock). Once that time passes the
+// date moves on, so a "Done" tick for it no longer shows: it applies to one reminder only.
+function remNextDue(it, now = new Date()){
+  const [h, m] = it.time.split(':').map(Number);
+  const d = new Date(now); d.setHours(h, m, 0, 0);
+  while(d <= now || (it.day != null && d.getDay() !== it.day)) d.setDate(d.getDate() + 1);
+  return d;
+}
+// "Already done" button: skips only the next time this reminder fires.
+function remDoneBtn(it, title){
+  if(!remConfig.taken) return '';   // older proxy without per-reminder flags
+  const due = remNextDue(it), date = toIsoDate(due), keys = it.meds || [it.kind];
+  if(!keys.length) return '';   // no medicines picked: nothing to skip
+  const days = Math.round((new Date(due).setHours(0,0,0,0) - new Date().setHours(0,0,0,0)) / 864e5);
+  const at = (days === 0 ? 'today' : days === 1 ? 'tomorrow' : DAYS[due.getDay()].slice(0, 3)) + ' ' + it.time;
+  const done = keys.every(k => remConfig.taken[date]?.[k]);
+  return `<button type="button" class="rem-done" data-done="${date}" aria-pressed="${done}" aria-label="${esc(title)}: already done, skip ${at}">` +
+    `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${done ? 'M5 12l5 5 9-10' : 'M12 5v14M5 12h14'}"/></svg>` +
+    (done ? `Done · ${at} skipped` : `Already done? Skip ${at}`) + `</button>`;
+}
+function remCard(it){
+  const [title, sub] = remLabel(it.id);
+  const repeat = it.day == null ? esc(sub)
+    : `<select data-day aria-label="${esc(title)} day">${DAYS.map((d, i) => `<option value="${i}"${i === it.day ? ' selected' : ''}>${d}s</option>`).join('')}</select>`;
+  return `<section class="rem-card${it.enabled ? '' : ' off'}" data-id="${esc(it.id)}" aria-label="${esc(title)} reminder">` +
+    `<div class="rem-head"><div class="rem-text"><span class="rem-label">${esc(title)} · ${repeat}</span>` +
+    `<input type="text" data-time inputmode="numeric" maxlength="5" placeholder="HH:MM" value="${esc(it.time)}" aria-label="${esc(title)} time (24-hour)"></div>` +
+    `<input type="checkbox" class="switch" data-on aria-label="${esc(title)} reminder"${it.enabled ? ' checked' : ''}></div>` +
+    // Daily reminders: any combination of the daily medicines (a medicine may be in both).
+    (it.meds ? `<div class="rem-meds" role="group" aria-label="${esc(title)} medicines">` + activeMeds().map(m =>
+      `<button type="button" data-med="${esc(m.key)}" aria-pressed="${it.meds.includes(m.key)}">${esc(m.label)}</button>`).join('') + `</div>` : '') +
+    remDoneBtn(it, title) + `</section>`;
+}
+function renderRemRows(){
+  fx('remRows').innerHTML = remConfig.settings.items.map(remCard).join('');
+}
+async function openReminders(){
+  fx('remError').textContent = '';
+  fx('remRows').innerHTML = '<div class="empty-note">Loading…</div>';
+  fx('remModal').classList.add('open');
+  showRemState();
+  try{
+    remConfig = await labPost('/medtracker/reminders/config', {sheetId: SHEET_ID});
+    renderRemRows();
+  } catch(err){
+    fx('remRows').innerHTML = '';
+    fx('remError').textContent = err.status === 400 || err.status === 404 ? 'Reminders aren\'t set up on the proxy yet.' : err.message;
+  }
+}
+fx('remBtn').addEventListener('click', openReminders);
+fx('remCancel').addEventListener('click', () => fx('remModal').classList.remove('open'));
+fx('remModal').addEventListener('click', e => { if(e.target === fx('remModal')) fx('remModal').classList.remove('open'); });
+fx('remRows').addEventListener('change', e => {
+  if(e.target.matches('[data-on]')) e.target.closest('.rem-card').classList.toggle('off', !e.target.checked);
+  if(e.target.matches('[data-on], [data-day], [data-time]')) saveReminders();
+});
+fx('remRows').addEventListener('click', e => {
+  const med = e.target.closest('[data-med]'), done = e.target.closest('[data-done]');
+  if(med){ med.setAttribute('aria-pressed', med.getAttribute('aria-pressed') !== 'true'); saveReminders(); }
+  if(done) setRemDone(done);
+});
+function remSay(text, good){ const out = fx('remError'); out.style.color = good ? 'var(--good-text)' : ''; out.textContent = text; }
+// "Already done": saved at once. Sends only this reminder's flags for the date it next fires.
+async function setRemDone(btn){
+  const card = btn.closest('.rem-card'), it = remConfig.settings.items.find(x => x.id === card.dataset.id);
+  const date = btn.dataset.done, on = btn.getAttribute('aria-pressed') !== 'true', body = {sheetId: SHEET_ID, date};
+  (it.meds || [it.kind]).forEach(k => body[k] = on);
+  remSay('');
+  try{
+    await labPost('/medtracker/reminders/taken', body);
+    remConfig.taken[date] = Object.assign({}, remConfig.taken[date], body);
+    card.querySelector('.rem-done').outerHTML = remDoneBtn(it, remLabel(it.id)[0]);
+  } catch(err){ remSay('Could not save: ' + err.message); }
+}
+// Phone number keypads have no ":", so the colon is added from the digits: 720 -> 7:20, 0720 -> 07:20.
+fx('remRows').addEventListener('input', e => {
+  if(!e.target.matches('[data-time]')) return;
+  const d = e.target.value.replace(/\D/g, '').slice(0, 4);
+  e.target.value = d.length === 3 ? d[0] + ':' + d.slice(1) : d.length === 4 ? d.slice(0, 2) + ':' + d.slice(2) : d;
+});
+fx('remEnable').addEventListener('click', async () => {
+  fx('remError').textContent = '';
+  try{
+    if(!remConfig) throw new Error('Reminders aren\'t set up on the proxy yet.');
+    if(await Notification.requestPermission() !== 'granted') { showRemState(); return; }
+    const reg = await pushRegistration();
+    const sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64ToBytes(remConfig.publicKey)});
+    await labPost('/medtracker/reminders/subscribe', {sheetId: SHEET_ID, subscription: sub.toJSON(),
+      deviceLabel: /android/i.test(navigator.userAgent) ? 'Android phone' : /iphone|ipad/i.test(navigator.userAgent) ? 'iPhone' : 'Computer'});
+    await showRemState();
+    await labPost('/medtracker/reminders/test', {sheetId: SHEET_ID, endpoint: sub.endpoint});
+  } catch(err){ fx('remError').textContent = 'Could not turn on reminders: ' + err.message; }
+});
+fx('remTest').addEventListener('click', async () => {
+  const out = fx('remError');
+  out.style.color = ''; out.textContent = 'Sending…';
+  try{
+    const sub = await currentSubscription();
+    if(!sub) throw new Error('This phone isn\'t subscribed any more. Tap "Turn on for this phone" again.');
+    const r = await labPost('/medtracker/reminders/test', {sheetId: SHEET_ID, endpoint: sub.endpoint});
+    if(r.sent){ out.style.color = 'var(--good-text)'; out.textContent = '✓ Sent by the server. It should appear within a few seconds.'; }
+    else out.textContent = 'The server couldn\'t deliver it to this phone. Turn reminders on again.';
+  } catch(err){ out.textContent = err.message; }
+});
+// Every change saves at once (switch, day, medicine, and a time when its box loses focus or Enter is pressed).
+// Saves run one after another so a quick second change can't be overtaken by the first.
+let remQueue = Promise.resolve();
+function saveReminders(){ remQueue = remQueue.then(saveRemindersNow, saveRemindersNow); return remQueue; }
+async function saveRemindersNow(){
+  if(!remConfig) return;
+  if(!MEDS.length) return remSay('The medicine list hasn\'t loaded yet. Close this, tap Refresh and try again. Not saved.');
+  const items = [...fx('remRows').querySelectorAll('.rem-card')].map(card => {
+    const it = {id: card.dataset.id, enabled: card.querySelector('[data-on]').checked, time: card.querySelector('[data-time]').value};
+    const day = card.querySelector('[data-day]');
+    if(day) it.day = +day.value;
+    const meds = card.querySelectorAll('[data-med]');
+    const was = remConfig.settings.items.find(x => x.id === it.id).meds;
+    if(!meds.length && was) it.meds = was;   // drawn before the list had loaded: keep what's saved
+    if(meds.length) it.meds = [...meds].filter(x => x.getAttribute('aria-pressed') === 'true').map(x => x.dataset.med);
+    return it;
+  });
+  const empty = items.find(i => i.enabled && i.meds && !i.meds.length);
+  if(empty) return remSay(`Pick at least one medicine for the ${remLabel(empty.id)[0].toLowerCase()} reminder, or turn it off. Not saved yet.`);
+  const hhmm = t => { const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(t).trim()); return m ? m[1].padStart(2, '0') + ':' + m[2] : null; };
+  for(const i of items){ i.time = hhmm(i.time); if(!i.time) return remSay('Use 24-hour times, like 07:20 or 21:00. Not saved yet.'); }
+  remSay('Saving…');
+  try{
+    remConfig = Object.assign(remConfig, await labPost('/medtracker/reminders/save', {sheetId: SHEET_ID,
+      settings: {tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Jerusalem', items, names: medNames()}}));
+    // A new time or day moves the "already done" button to the next due date; times show as saved (7:20 -> 07:20).
+    fx('remRows').querySelectorAll('.rem-card').forEach(card => {
+      const it = remConfig.settings.items.find(x => x.id === card.dataset.id);
+      const t = card.querySelector('[data-time]'); if(document.activeElement !== t) t.value = it.time;
+      const d = card.querySelector('.rem-done'); if(d) d.remove();
+      card.insertAdjacentHTML('beforeend', remDoneBtn(it, remLabel(it.id)[0]));
+    });
+    remSay('✓ Saved', true);
+  } catch(err){ remSay('Could not save: ' + err.message); }
+}
+
+// ---------- medicines ----------
+// Add, rename, describe or stop a daily medicine. Saved by the proxy (POST /medtracker/entry with an action):
+// adding one also inserts its checkbox column in the year tabs. A stopped medicine keeps its history.
+function medPost(body){ return labPost('/medtracker/entry', Object.assign({sheetId: SHEET_ID}, body)); }
+function medSay(text, good){ const out = fx('medError'); out.style.color = good ? 'var(--good-text)' : ''; out.textContent = text; }
+function renderMedList(editKey){
+  const list = MEDS.slice().sort((a, b) => (b.active !== false) - (a.active !== false));
+  fx('medList').innerHTML = list.map(m => {
+    const on = m.active !== false;
+    if(m.key === editKey) return `<form class="med-form" data-key="${esc(m.key)}" autocomplete="off">` +
+      `<label><span>Name</span><input name="name" maxlength="30" required value="${esc(m.label)}"></label>` +
+      `<label><span>What it's for <span class="opt">(optional)</span></span><input name="about" maxlength="300" value="${esc(m.uses || '')}"></label>` +
+      `<label><span>Benefits <span class="opt">(optional, separated by ;)</span></span><input name="benefits" maxlength="300" value="${esc((m.benefits || []).join('; '))}"></label>` +
+      `<div class="row"><button type="button" class="btn" data-cancel>Cancel</button><button type="submit" class="btn primary">Save</button></div></form>`;
+    return `<div class="med-item${on ? '' : ' off'}" data-key="${esc(m.key)}"><span class="med-text"><b>${esc(m.label)}</b>` +
+      `<span>${on ? esc(m.uses || 'No description') : 'Not taken any more · history kept'}</span></span>` +
+      `<button type="button" class="btn" data-edit aria-label="Edit ${esc(m.label)}">Edit</button>` +
+      `<button type="button" class="btn" data-active="${!on}">${on ? 'Stop' : 'Take again'}</button></div>`;
+  }).join('');
+}
+function openMeds(){ medSay(''); renderMedList(); fx('medModal').classList.add('open'); }
+// After a change: reload the sheet (new list and columns), and give the reminder server the new names. A stopped
+// medicine leaves the daily reminders. Best effort: the reminders pick the names up on their next save anyway.
+async function afterMedChange(msg){
+  await refreshAfterWrite();
+  renderMedList();
+  medSay(msg, true);
+  try{
+    const c = await labPost('/medtracker/reminders/config', {sheetId: SHEET_ID});
+    const active = new Set(activeMeds().map(m => m.key));
+    c.settings.items.forEach(it => { if(it.meds) it.meds = it.meds.filter(k => active.has(k)); });
+    await labPost('/medtracker/reminders/save', {sheetId: SHEET_ID, settings: {tz: c.settings.tz, items: c.settings.items, names: medNames()}});
+  } catch(e){}
+}
+fx('medBtn').addEventListener('click', openMeds);
+fx('remMeds').addEventListener('click', e => { e.preventDefault(); fx('remModal').classList.remove('open'); openMeds(); });
+fx('medClose').addEventListener('click', () => fx('medModal').classList.remove('open'));
+fx('medModal').addEventListener('click', e => { if(e.target === fx('medModal')) fx('medModal').classList.remove('open'); });
+fx('medList').addEventListener('click', async e => {
+  const item = e.target.closest('[data-key]'); if(!item) return;
+  if(e.target.closest('[data-edit]')) return renderMedList(item.dataset.key);
+  if(e.target.closest('[data-cancel]')) return renderMedList();
+  const act = e.target.closest('[data-active]'); if(!act) return;
+  const m = MEDS.find(x => x.key === item.dataset.key), on = act.dataset.active === 'true';
+  act.disabled = true; medSay('Saving…');
+  try{ await medPost({action: 'med-update', key: m.key, active: on}); await afterMedChange(on ? `${m.label} is back in the list.` : `${m.label} stopped. Its history stays.`); }
+  catch(err){ act.disabled = false; medSay('Could not save: ' + err.message); }
+});
+fx('medList').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target, key = f.dataset.key, btn = f.querySelector('[type=submit]');
+  btn.disabled = true; medSay('Saving…');
+  try{
+    await medPost({action: 'med-update', key, name: f.elements.namedItem('name').value, about: f.elements.namedItem('about').value, benefits: f.elements.namedItem('benefits').value});
+    await afterMedChange('Saved.');
+  } catch(err){ btn.disabled = false; medSay('Could not save: ' + err.message); }
+});
+fx('medAdd').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target, btn = f.querySelector('[type=submit]');
+  btn.disabled = true; medSay('Adding… (this adds a column to the sheet)');
+  try{
+    const r = await medPost({action: 'med-add', name: f.elements.namedItem('name').value, about: f.elements.namedItem('about').value});
+    f.reset();
+    await afterMedChange(`${r.med.name} added. Tick it in + Add entry and pick it in a reminder.`);
+  } catch(err){ medSay('Could not add: ' + err.message); }
+  finally{ btn.disabled = false; }
+});
+
+// ---------- today ----------
+// The header's date line. A reminder opens the app at #today, which opens today's entry straight away.
+function renderToday(){
+  fx('todayLine').textContent = new Date().toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long'});
+  if(location.hash === '#today' && state.rows && state.rows.length){
+    history.replaceState(null, '', location.pathname + location.search);
+    openEntry();
+  }
+}
+window.addEventListener('hashchange', () => { if(location.hash === '#today' && state.rows && state.rows.length) renderToday(); });
+fx('entryCancel').addEventListener('click', () => closeEntry());
+fx('fDate').addEventListener('change', fillEntryForm);
+// Calendar buttons: open at the date already typed, then copy the pick into the text box as dd/mm/yyyy.
+document.querySelectorAll('.cal-btn input').forEach(pick => {
+  pick.addEventListener('pointerdown', () => { pick.value = dateIso(pick.dataset.for) || toIsoDate(new Date()); });
+  pick.addEventListener('click', () => { try { pick.showPicker(); } catch(e){} });   // desktop Chrome opens it only on its own icon otherwise
+  pick.addEventListener('change', () => {
+    if(!pick.value) return;
+    setDate(pick.dataset.for, pick.value);
+    ['input', 'change'].forEach(t => fx(pick.dataset.for).dispatchEvent(new Event(t, {bubbles:true})));
+  });
+});
+fx('entryCard').addEventListener('submit', saveEntry);
+entryModal.addEventListener('click', e => { if(e.target === entryModal) closeEntry(); });
+
+// ---------- add lab report ----------
+// 1. Save: the PDF goes into the "Laboratory test results" folder on this PC as YYMMDD.pdf (Chrome/Edge
+//    folder access, picked once and kept in IndexedDB) -- only there, not to Drive. On a phone it's
+//    downloaded instead.
+// 2. The "/add-lab-report YYMMDD" command, run by hand in the MedTracker folder, reads the PDF and adds
+//    it as tab YYMMDD of Lab results.xlsx next to it.
+// 3. Sync: whenever MedTracker refreshes on this PC, any tab of that workbook that is new or changed
+//    is written as tab YYMMDD of the "Lab results" Google Sheet in Drive (via the proxy).
+const labModal = fx('labModal');
+const canPickFolder = 'showDirectoryPicker' in window;
+function idb(){
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('medtracker', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function kvGet(k){ try{ const db = await idb(); return await new Promise(res => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); } catch(e){ return null; } }
+async function kvSet(k, v){ try{ const db = await idb(); await new Promise(res => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = res; }); } catch(e){} }
+async function pickLabFolder(){
+  const h = await window.showDirectoryPicker({ id: 'medtracker-labs', mode: 'readwrite', startIn: 'documents' });
+  await kvSet('labFolder', h);
+  return h;
+}
+function labTabName(){
+  const d = dateIso('labDate');   // yyyy-mm-dd
+  return d ? d.slice(2, 4) + d.slice(5, 7) + d.slice(8, 10) : 'YYMMDD';
+}
+async function showLabFolder(){
+  const h = canPickFolder ? await kvGet('labFolder') : null;
+  fx('labFolderRow').style.display = h ? 'block' : 'none';
+  if(h) fx('labFolderName').textContent = h.name;
+  fx('labWhere').textContent = !canPickFolder ? 'Downloads (move it to the "Laboratory test results" folder)'
+    : h ? `"${h.name}"` : 'your "Laboratory test results" folder (you pick it the first time)';
+}
+function labStep(n){
+  fx('labStep1').style.display = n === 1 ? '' : 'none';
+  fx('labStep2').style.display = n === 2 ? '' : 'none';
+  fx('labSave').style.display = n === 1 ? '' : 'none';
+  fx('labCancel').textContent = n === 1 ? 'Cancel' : 'Close';
+}
+function labBusy(text){
+  fx('labBusy').style.display = text ? 'block' : 'none';
+  fx('labBusy').textContent = text || '';
+  fx('labSave').disabled = !!text;
+}
+function openLabModal(){
+  fx('labCard').reset();
+  fx('labError').textContent = '';
+  fx('labName').textContent = labTabName() + '.pdf';
+  labBusy(''); labStep(1); showLabFolder();
+  labModal.classList.add('open');
+}
+function closeLabModal(){ labModal.classList.remove('open'); }
+fx('labFile').addEventListener('change', () => {
+  const f = fx('labFile').files[0];
+  // A file already named like 260903.pdf pre-fills the date; otherwise you enter it.
+  const m = f && /^(\d{2})(\d{2})(\d{2})/.exec(f.name);
+  if(m) setDate('labDate', `20${m[1]}-${m[2]}-${m[3]}`);
+  fx('labName').textContent = labTabName() + '.pdf';
+});
+fx('labDate').addEventListener('input', () => { fx('labName').textContent = labTabName() + '.pdf'; });
+fx('labFolderChange').addEventListener('click', async e => {
+  e.preventDefault();
+  try{ await pickLabFolder(); showLabFolder(); } catch(err){ if(err.name !== 'AbortError') fx('labError').textContent = err.message; }
+});
+fx('labCancel').addEventListener('click', closeLabModal);
+labModal.addEventListener('click', e => { if(e.target === labModal && !fx('labSave').disabled) closeLabModal(); });
+fx('labUploadBtn').addEventListener('click', openLabModal);
+fx('labCopy').addEventListener('click', async () => {
+  try{ await navigator.clipboard.writeText(fx('labCmd').textContent); fx('labCopy').textContent = 'Copied'; } catch(e){ fx('labCopy').textContent = 'Select & copy'; }
+});
+
+async function labPost(path, body){
+  const res = await fetch(PROXY_BASE_URL + path, {
+    method: 'POST', cache: 'no-store',
+    headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + (localStorage.getItem(TOKEN_KEY) || '')},
+    body: JSON.stringify(body),
+  });
+  let j = {}; try{ j = await res.json(); } catch(e){}
+  if(res.status === 401) throw new Error('Session expired — sign out and sign in again.');
+  if(!res.ok){ const e = new Error(j.error || ('Error ' + res.status)); e.status = res.status; throw e; }
+  return j;
+}
+async function folderWithPermission(interactive){
+  if(!canPickFolder) return null;
+  let dir = await kvGet('labFolder');
+  if(!dir){ if(!interactive) return null; dir = await pickLabFolder(); }
+  if(await dir.queryPermission({ mode: 'readwrite' }) === 'granted') return dir;
+  if(interactive && await dir.requestPermission({ mode: 'readwrite' }) === 'granted') return dir;
+  return null;
+}
+
+fx('labCard').addEventListener('submit', async e => {
+  e.preventDefault();
+  fx('labError').textContent = '';
+  const file = fx('labFile').files[0], date = dateIso('labDate'), tab = labTabName(), name = tab + '.pdf';
+  if(!file || !date){ fx('labError').textContent = 'Choose the PDF and its test date.'; return; }
+  try{
+    let where;
+    if(canPickFolder){
+      const dir = await folderWithPermission(true);
+      if(!dir) throw new Error('No permission to write to the folder.');
+      let exists = false;
+      try{ await dir.getFileHandle(name); exists = true; } catch(_){}
+      if(exists && !confirm(`${name} already exists in "${dir.name}". Replace it?`)) return;
+      labBusy('Saving…');
+      const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
+      await w.write(file);
+      await w.close();
+      where = `"${dir.name}"`;
+    } else {
+      const url = URL.createObjectURL(file);
+      const a = document.createElement('a');
+      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      where = 'Downloads — move it to the "Laboratory test results" folder';
+    }
+    labBusy('');
+    fx('labDone').innerHTML = `Saved <b>${esc(name)}</b> in ${esc(where)}. Next:`;
+    fx('labCmd').textContent = '/add-lab-report ' + tab;
+    fx('labCsv').textContent = tab;
+    fx('labCopy').textContent = 'Copy';
+    try{ await navigator.clipboard.writeText('/add-lab-report ' + tab); fx('labCopy').textContent = 'Copied'; } catch(e){}
+    labStep(2);
+  } catch(err){
+    labBusy('');
+    if(err.name === 'AbortError') return;   // folder picker cancelled
+    fx('labError').textContent = 'Could not save: ' + err.message;
+  }
+});
+
+// ---- sync "Lab results.xlsx" in the folder to the "Lab results" Google Sheet ----
+// The workbook has one tab per report, YYMMDD. Each tab that
+// is new, or whose content changed since this device last synced it, is written to the Google Sheet.
+const LAB_BOOK = 'Lab results.xlsx';
+let labSyncing = false, xlsxLib = null;
+function loadXlsx(){
+  if(window.XLSX) return Promise.resolve(window.XLSX);
+  if(!xlsxLib) xlsxLib = new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    s.onload = () => res(window.XLSX); s.onerror = () => { xlsxLib = null; rej(new Error('could not load the spreadsheet reader')); };
+    document.head.appendChild(s);
+  });
+  return xlsxLib;
+}
+function hashText(s){ let h = 2166136261; for(let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
+// A tab as [[Date(yyyy-mm-dd), Group, Test, Value, Unit, Low, High, Note], ...], header dropped.
+function workbookRows(X, ws){
+  return X.utils.sheet_to_json(ws, {header: 1, raw: true, defval: ''}).map(r => {
+    let d = r[0];
+    if(typeof d === 'number') d = X.SSF.format('yyyy-mm-dd', d);          // real date cell (serial number)
+    else { const p = parseLabDate(d); d = p ? toIsoDate(p) : String(d).trim(); }
+    return [d].concat([1,2,3,4,5,6,7].map(i => String(r[i] == null ? '' : r[i]).trim()));
+  }).filter(r => /^\d{4}-\d{2}-\d{2}$/.test(r[0]) && r[2]);
+}
+function setLabSync(html){ fx('labSync').innerHTML = html || ''; }
+async function syncLabFolder(interactive){
+  if(labSyncing || !canPickFolder) return;
+  labSyncing = true;
+  try{
+    const dir = await folderWithPermission(interactive);
+    if(!dir){
+      // Folder access lapses when the browser restarts; one click restores it.
+      if(await kvGet('labFolder')) setLabSync(`Lab report folder: <button type="button" class="ghost-btn" id="labSyncBtn">Check for new results</button>`);
+      const b = fx('labSyncBtn'); if(b) b.addEventListener('click', () => syncLabFolder(true));
+      return;
+    }
+    const done = [];
+    let book;
+    try{ book = await (await dir.getFileHandle(LAB_BOOK)).getFile(); } catch(_){ setLabSync(''); return; }   // no workbook yet
+    // Tabs saved while PDFs were still copied to Drive carry a now-dead PDF link (J2): rewrite those once.
+    const staleLink = new Set((state.labs || []).filter(x => x.link).map(x => toIsoDate(x.date).replace(/-/g, '').slice(2)));
+    const bookSeen = await kvGet('bookModified');
+    if(bookSeen && bookSeen === book.lastModified && !staleLink.size){ setLabSync(''); return; }   // unchanged since the last check
+    const X = await loadXlsx();
+    const wb = X.read(await book.arrayBuffer(), {type: 'array', cellDates: false});
+    for(const tab of wb.SheetNames.filter(n => /^\d{6}$/.test(n))){
+      const rows = workbookRows(X, wb.Sheets[tab]);
+      if(!rows.length) continue;
+      const hash = hashText(JSON.stringify(rows)), seen = await kvGet('tabHash:' + tab);
+      const inSheet = (state.labsSheetTabs || []).includes(tab);
+      const stale = staleLink.has(tab);
+      if(inSheet && seen === hash && !stale) continue;                               // already there, unchanged
+      if(inSheet && !seen && !stale){ await kvSet('tabHash:' + tab, hash); continue; }   // synced before this device
+      setLabSync(`Adding ${tab} to the Lab results sheet…`);
+      const body = {sheetId: SHEET_ID, tab, rows, replace: inSheet};
+      try{ await labPost('/medtracker/lab-report/save', body); }
+      catch(err){ if(err.status !== 409) throw err; await labPost('/medtracker/lab-report/save', Object.assign(body, {replace: true})); }
+      await kvSet('tabHash:' + tab, hash);
+      if(!inSheet) (state.labsSheetTabs = state.labsSheetTabs || []).push(tab);
+      done.push(tab);
+    }
+    await kvSet('bookModified', book.lastModified);
+    setLabSync(done.length ? `Added ${done.join(', ')} to the Lab results sheet.` : '');
+    if(done.length) setTimeout(refresh, 500);
+  } catch(err){
+    setLabSync('Lab results sync: ' + esc(err.message));
+  } finally {
+    labSyncing = false;
+  }
+}
+
+
+// Wired first, so a later failure can never leave the button dead.
+document.getElementById('refreshBtn').addEventListener('click', refresh);
+document.querySelectorAll('#fastingRanges button').forEach(b => b.addEventListener('click', () => {
+  state.range = b.dataset.r;
+  renderDaily();
+}));
+document.getElementById('buildLine').textContent = /^\d+$/.test(BUILD_ID)
+  ? 'Build: ' + fmtDMY(new Date(+BUILD_ID * 1000)) + ' ' + d3.timeFormat('%H:%M')(new Date(+BUILD_ID * 1000))
+  : 'Build: local (not yet deployed)';
+
+let resizeTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { if(state.rows.length){ renderTiles(); renderAdherence(); renderDaily(); renderInjection(); } }, 150);
+});
+setInterval(() => { if(document.visibilityState === 'visible') refresh(); }, REFRESH_MS);
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') refresh(); });
+
+if(document.body.classList.contains('mt-unlocked')){
+  loadSnapshot();
+  refresh();
+}
+
+if('serviceWorker' in navigator){
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+}
+</script>
+</body>
+</html>
