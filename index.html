@@ -200,6 +200,12 @@
   .cell.missed, .cb.missed{box-shadow:inset 0 0 0 2px var(--unchecked);}
   .cell.planned, .cb.planned{box-shadow:inset 0 0 0 1.5px var(--axis); opacity:0.7;}
   .cell.blank{background:var(--empty);}
+  /* This month's boxes are buttons; the tap area reaches halfway into the gaps. */
+  button.cell{position:relative; width:100%; border:0; padding:0; cursor:pointer;}
+  button.cell.blank{background:var(--surface); box-shadow:inset 0 0 0 1.5px var(--axis);}
+  button.cell::before{content:''; position:absolute; inset:-3px;}
+  button.cell:focus-visible{outline:2px solid var(--ink); outline-offset:2px;}
+  #adhMsg.err{color:var(--bad-text);}
   .legend{display:flex; gap:16px; flex-wrap:wrap; font-size:13px; color:var(--ink-2); margin-top:10px;}
   .legend i{display:inline-block; width:11px; height:11px; border-radius:3px; vertical-align:-1px; margin-right:5px;}
 
@@ -600,13 +606,14 @@
   <section class="card" id="medsSection">
     <div class="card-head">
       <div><h2>Daily medication</h2>
-      <div class="card-sub">Only days with an entry in the sheet are shown</div></div>
+      <div class="card-sub">Tap a box in this month to tick or untick it</div></div>
       <button type="button" id="medBtn" class="btn">Medicines</button>
     </div>
     <div id="adherence"></div>
     <div class="legend">
       <span><span class="cb taken"></span> Taken</span>
       <span><span class="cb missed"></span> Not taken</span>
+      <span id="adhMsg" role="status"></span>
     </div>
   </section>
 
@@ -756,7 +763,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
 <script>
-const BUILD_ID = "1798063296";
+const BUILD_ID = "1798301469";
 const SHEET_ID = "15tQF2ZVb1jxMr_FAgMA4_Id8-zP5SJJWeOCNoOztJ_M";
 const PROXY_BASE_URL = "https://api.sheetpulse.org";
 const SNAPSHOT_KEY = 'mt_snapshot';
@@ -801,6 +808,7 @@ const HEADER_MAP = [
 const MONTHS = ['january','february','march','april','may','june','july','august','september','october','november','december'];
 
 let state = {rows: [], baseline: null, range: '3M'};
+const tickEdits = new Map();   // 'yyyy-mm-dd|key' -> {date, key, v, sent, saved}: taps in the Daily medication grid
 
 // ---------- data access ----------
 function proxyUrl(sheetName){
@@ -926,6 +934,7 @@ function parseTab(csv, tabYear){
 }
 
 function buildState(tabs){
+  state.tabs = tabs;
   MEDS = (tabs[MEDS_TAB] && parseMeds(tabs[MEDS_TAB])) || [];   // before the year tabs: their columns are found by name
   let rows = [], undated = [];
   const labKeys = Object.keys(tabs).filter(isLabTab);
@@ -934,6 +943,11 @@ function buildState(tabs){
     const p = parseTab(tabs[y], y);
     rows = rows.concat(p.rows);
     undated = undated.concat(p.undatedLabs);
+  });
+  tickEdits.forEach(e => {   // taps the loaded sheet doesn't have yet
+    let row = rows.find(x => toIsoDate(x.date) === e.date);
+    if(!row) rows.push(row = Object.assign({date: new Date(e.date + 'T00:00'), injection: null, fasting: null}, Object.fromEntries(MEDS.map(m => [m.key, null]))));
+    row[e.key] = e.v;
   });
   rows.sort((a,b) => a.date - b.date);
   const today = startOfDay(new Date());
@@ -1283,21 +1297,28 @@ function renderInjection(){
 // ---------- adherence ----------
 function renderAdherence(){
   const rows = state.rows.filter(r => MEDS.some(m => r[m.key] != null));
-  const el = document.getElementById('adherence');
+  const el = document.getElementById('adherence'), today = startOfDay(new Date());
+  // Today always has a column, so it can be ticked before it has a row in the sheet.
+  if(activeMeds().length && !rows.some(r => +r.date === +today)) rows.push({date: today});
   if(!rows.length){ el.innerHTML = '<div class="empty-note">No entries yet</div>'; return; }
   // How many day columns fit at a readable size (at least ~17px a box) on this screen.
   adhMaxCols = Math.max(7, Math.floor(((el.clientWidth || 320) - 60) / 20));
+  const focused = el.contains(document.activeElement) && document.activeElement.dataset.tick;
   renderByYear(el, 'adh', rows, {summary: pctText, monthBody: adherenceGrid, hideCurrentHead: true});
+  const again = focused && [...el.querySelectorAll('[data-tick]')].find(b => b.dataset.tick === focused);
+  if(again) again.focus({preventScroll: true});
 }
 
 let adhMaxCols = 16;
 function adherenceGrid(g){
-    const {mo} = g;
+    const {mo} = g, now = new Date();
+    const live = g.key === now.getFullYear() * 12 + now.getMonth();   // this month: boxes can be tapped, so they stay finger-sized
+    const maxCols = live ? Math.max(6, Math.floor(adhMaxCols * 20 / 36)) : adhMaxCols;
     // Only days that have a row in the sheet get a column; days with no entry are left out.
     const cols = g.rows.slice().sort((a,b) => a.date - b.date);
     // A month that won't fit in one row at a readable size (a phone, a full month) is split
     // into evenly sized stacked rows; on a wide screen it stays one row with bigger boxes.
-    const nRows = Math.max(1, Math.ceil(cols.length / adhMaxCols));
+    const nRows = Math.max(1, Math.ceil(cols.length / maxCols));
     const per = Math.max(1, Math.ceil(cols.length / nRows));
     const chunks = [];
     for(let i = 0; i < cols.length; i += per) chunks.push(cols.slice(i, i + per));
@@ -1305,13 +1326,16 @@ function adherenceGrid(g){
       let grid = `<div class="adh-grid" style="grid-template-columns:52px repeat(${per}, minmax(0,30px));"><div></div>`;
       chunk.forEach(r => { grid += `<div class="dn">${r.date.getDate()}</div>`; });
       for(let k = chunk.length; k < per; k++) grid += `<div></div>`;
-      MEDS.filter(m => g.rows.some(r => r[m.key] != null)).forEach(m => {
+      MEDS.filter(m => (live && m.active !== false) || g.rows.some(r => r[m.key] != null)).forEach(m => {
         grid += `<div class="med" data-med="${esc(m.key)}" data-month="${monthKey(g.yr, g.mo)}" tabindex="0">${esc(m.label)}</div>`;
         chunk.forEach(r => {
           const v = r[m.key];
           const cls = r.planned ? 'planned' : v === true ? 'taken' : v === false ? 'missed' : 'blank';
           const what = r.planned ? 'planned' : v === true ? 'taken' : v === false ? 'not taken' : 'not filled in';
-          grid += `<div class="cell ${cls}" title="${esc(m.label)} · ${String(r.date.getDate()).padStart(2,'0')}/${String(mo+1).padStart(2,'0')} · ${what}"></div>`;
+          const title = `${esc(m.label)} · ${String(r.date.getDate()).padStart(2,'0')}/${String(mo+1).padStart(2,'0')} · ${what}`;
+          grid += live && !r.planned
+            ? `<button type="button" class="cell ${cls}" data-tick="${toIsoDate(r.date)}|${esc(m.key)}" aria-pressed="${v === true}" title="${title}" aria-label="${title}"></button>`
+            : `<div class="cell ${cls}" title="${title}"></div>`;
         });
         for(let k = chunk.length; k < per; k++) grid += `<div></div>`;
       });
@@ -1677,7 +1701,9 @@ async function refresh(){
   refreshing = true;
   setStatus('Loading…');
   try{
+    const saved = [...tickEdits].filter(([, e]) => e.saved);   // in the sheet before this read started
     const tabs = await loadAllTabs();
+    saved.forEach(([id, e]) => { if(tickEdits.get(id) === e) tickEdits.delete(id); });
     buildState(tabs);
     renderAll();
     // An entry form opened from older data shows the new values, unless something was already typed in it.
@@ -1769,6 +1795,7 @@ async function saveEntry(ev){
   fx('entryError').textContent = '';
   try{
     // The form may have been filled from older data: whatever wasn't edited here keeps the sheet's current value.
+    await flushTicks();   // taps still being saved go first
     const row = await currentRow(body.date);
     if(!INJECTION.key) throw new Error('the weekly injection column (mg) wasn\'t found in the sheet');
     if(row) Object.keys(vals).forEach(k => { if(vals[k] === base[k]) body[k] = row[k]; });
@@ -1812,6 +1839,46 @@ async function reportTaken(body){
     });
   } catch(e){}
 }
+// ---- ticking a box in the Daily medication grid ----
+// A tap shows at once (buildState lays tickEdits over the loaded sheet) and is saved shortly after, so a few quick
+// taps make one save per day. An edit stays in the list until a refresh that started after it was saved.
+let tickTimer, tickQueue = Promise.resolve();
+function tickSay(text, isErr){ fx('adhMsg').textContent = text; fx('adhMsg').classList.toggle('err', !!isErr); }
+function redrawTicks(){ buildState(state.tabs); renderAdherence(); renderLog(); }
+fx('adherence').addEventListener('click', e => {
+  const box = e.target.closest('[data-tick]'); if(!box) return;
+  const id = box.dataset.tick, was = tickEdits.get(id), i = id.indexOf('|');
+  if(was && !was.sent) tickEdits.delete(id);   // tapped back before it was saved: nothing to save
+  else tickEdits.set(id, {date: id.slice(0, i), key: id.slice(i + 1), v: box.getAttribute('aria-pressed') !== 'true'});
+  redrawTicks();
+  tickSay([...tickEdits.values()].some(x => !x.saved) ? 'Saving…' : '');
+  clearTimeout(tickTimer); tickTimer = setTimeout(flushTicks, 800);
+});
+function flushTicks(){ clearTimeout(tickTimer); return tickQueue = tickQueue.then(saveTicks); }
+async function saveTicks(){
+  const edits = [...tickEdits.values()].filter(e => !e.sent);
+  edits.forEach(e => { e.sent = true; });
+  let failed = '';
+  for(const [date, group] of d3.group(edits, e => e.date)){
+    const ticks = Object.fromEntries(group.map(e => [e.key, e.v]));
+    try{
+      // The proxy clears a dose or reading it isn't sent, so the day's own values go along, as they are in the sheet now.
+      const row = await currentRow(date);
+      if(!INJECTION.key) throw new Error('the weekly injection column (mg) wasn\'t found in the sheet');
+      await labPost('/medtracker/entry', Object.assign({sheetId: SHEET_ID, date, [INJECTION.key]: row ? row.injection : null, fasting: row ? row.fasting : null}, ticks));
+      group.forEach(e => { e.saved = true; });
+      labPost('/medtracker/reminders/taken', Object.assign({sheetId: SHEET_ID, date}, ticks)).catch(() => {});   // best effort, as in reportTaken
+    } catch(err){
+      failed = err.message;
+      tickEdits.forEach((e, id) => { if(group.includes(e)) tickEdits.delete(id); });
+    }
+  }
+  if(failed){ redrawTicks(); tickSay('Could not save: ' + failed, true); }
+  else if(edits.length && [...tickEdits.values()].every(e => e.saved)) tickSay('✓ Saved');
+}
+// Leaving the app right after a tap: save now rather than when the timer fires.
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden') flushTicks(); });
+
 fx('addBtn').addEventListener('click', openEntry);
 fx('navAdd').addEventListener('click', openEntry);
 
